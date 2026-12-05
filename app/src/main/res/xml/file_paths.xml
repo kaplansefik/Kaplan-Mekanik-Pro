@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <cache-path name="cached_reports" path="reports/" />
+    <files-path name="reports" path="reports/" />
+    <files-path name="history_backups" path="history_backups/" />
+    <cache-path name="part_photos" path="part_photos/" />
+    <cache-path name="models3d" path="models3d/" />
+    <cache-path name="technical_drawings" path="technical_drawings/" />
+    <cache-path name="drawings" path="drawings/" />
+</paths>

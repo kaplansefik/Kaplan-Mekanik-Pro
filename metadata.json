@@ -1,0 +1,6 @@
+{
+  "name": "KAPLAN MEKANİK PRO",
+  "description": "Profesyonel mühendislik hesaplamaları, ISO 286 tolerans ve montaj, GD&T, mekanik mukavemet, 73+ malzeme kütüphanesi, hidrolik/akışkan, motor ve birim dönüştürücü aracı.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

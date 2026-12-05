@@ -1,0 +1,197 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        (request.auth.token.email_verified == true &&
+         request.auth.token.email == 'kaplansefik468@gmail.com')
+      );
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.email is string && data.email.size() <= 254 &&
+             data.emailVerified is bool &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             (!('profession' in data) || (data.profession is string && data.profession.size() <= 80)) &&
+             (!('company' in data) || (data.company is string && data.company.size() <= 100)) &&
+             data.membershipTier == 'FREE_ALL_ACCESS' &&
+             data.accountStatus in ['active', 'suspended'] &&
+             data.role in ['member', 'admin'] &&
+             data.calculationCount is int && data.calculationCount >= 0 &&
+             data.aiUsageCount is int && data.aiUsageCount >= 0 &&
+             data.deletionRequested is bool &&
+             (!('deletionReason' in data) || (data.deletionReason is string && data.deletionReason.size() <= 300)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.lastLoginAt is timestamp && data.lastLoginAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidAiUsageLog(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.userEmail is string && data.userEmail.size() <= 254 &&
+             data.feature in ['chat', 'part_recognition', 'pdf_analysis', 'drawing_analysis'] &&
+             data.status in ['success', 'error', 'capacity_notice'] &&
+             data.latencyMs is int && data.latencyMs >= 0 && data.latencyMs <= 600000 &&
+             data.summary is string && data.summary.size() <= 300 &&
+             (!('errorMessage' in data) || (data.errorMessage is string && data.errorMessage.size() <= 500)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidSystemErrorLog(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.module is string && data.module.size() >= 1 && data.module.size() <= 60 &&
+             data.errorCode is string && data.errorCode.size() >= 1 && data.errorCode.size() <= 60 &&
+             data.message is string && data.message.size() >= 1 && data.message.size() <= 500 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidAiCapacityConfig(data) {
+      return data.providerName is string && data.providerName.size() >= 1 && data.providerName.size() <= 80 &&
+             data.aiServiceEnabled is bool &&
+             data.dailySoftLimitInfo is string && data.dailySoftLimitInfo.size() <= 160 &&
+             data.monthlyCapacityNote is string && data.monthlyCapacityNote.size() <= 240 &&
+             data.providerStatusNote is string && data.providerStatusNote.size() <= 300 &&
+             data.updatedByUid is string && data.updatedByUid.size() >= 1 && data.updatedByUid.size() <= 128 &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isOwner(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().membershipTier == 'FREE_ALL_ACCESS' &&
+                       incoming().accountStatus == 'active' &&
+                       incoming().role == 'member' &&
+                       incoming().deletionRequested == false &&
+                       incoming().keys().hasAll([
+                         'userId', 'email', 'emailVerified', 'displayName',
+                         'membershipTier', 'accountStatus', 'role',
+                         'calculationCount', 'aiUsageCount', 'deletionRequested',
+                         'createdAt', 'lastLoginAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'email', 'emailVerified', 'displayName',
+                         'profession', 'company', 'membershipTier', 'accountStatus',
+                         'role', 'calculationCount', 'aiUsageCount',
+                         'deletionRequested', 'deletionReason',
+                         'createdAt', 'lastLoginAt', 'updatedAt'
+                       ]);
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().keys().hasOnly([
+                         'userId', 'email', 'emailVerified', 'displayName',
+                         'profession', 'company', 'membershipTier', 'accountStatus',
+                         'role', 'calculationCount', 'aiUsageCount',
+                         'deletionRequested', 'deletionReason',
+                         'createdAt', 'lastLoginAt', 'updatedAt'
+                       ]) && (
+                         (isAdmin() &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'accountStatus', 'role', 'updatedAt'
+                          ])) ||
+                         (isOwner(userId) &&
+                          incoming().role == existing().role &&
+                          incoming().accountStatus == existing().accountStatus &&
+                          incoming().membershipTier == existing().membershipTier &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'displayName', 'profession', 'company', 'emailVerified',
+                            'calculationCount', 'aiUsageCount', 'lastLoginAt', 'updatedAt',
+                            'deletionRequested', 'deletionReason'
+                          ]))
+                       );
+
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && isSignedIn() && (request.auth.uid == adminUid || isAdmin());
+      allow list, create, update, delete: if false;
+    }
+
+    match /ai_usage_logs/{logId} {
+      allow get: if isValidId(logId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isSignedIn() &&
+                       isValidId(logId) &&
+                       isValidAiUsageLog(incoming()) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'userId', 'userEmail', 'feature', 'status',
+                         'latencyMs', 'summary', 'createdAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'userEmail', 'feature', 'status',
+                         'latencyMs', 'summary', 'errorMessage', 'createdAt'
+                       ]);
+      allow update, delete: if false;
+    }
+
+    match /system_error_logs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isSignedIn() &&
+                       isValidId(logId) &&
+                       isValidSystemErrorLog(incoming()) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'module', 'errorCode', 'message', 'createdAt']) &&
+                       incoming().keys().hasOnly(['userId', 'module', 'errorCode', 'message', 'createdAt']);
+      allow update, delete: if false;
+    }
+
+    match /system_config/{configId} {
+      allow get: if isSignedIn() && configId == 'ai_capacity';
+      allow list: if false;
+      allow create, update: if isAdmin() &&
+                               configId == 'ai_capacity' &&
+                               isValidAiCapacityConfig(incoming()) &&
+                               incoming().keys().hasAll([
+                                 'providerName', 'aiServiceEnabled',
+                                 'dailySoftLimitInfo', 'monthlyCapacityNote',
+                                 'providerStatusNote', 'updatedByUid', 'updatedAt'
+                               ]) &&
+                               incoming().keys().hasOnly([
+                                 'providerName', 'aiServiceEnabled',
+                                 'dailySoftLimitInfo', 'monthlyCapacityNote',
+                                 'providerStatusNote', 'updatedByUid', 'updatedAt'
+                               ]);
+      allow delete: if false;
+    }
+  }
+}

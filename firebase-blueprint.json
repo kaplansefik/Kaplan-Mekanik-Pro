@@ -1,0 +1,254 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Free full-access membership profile and usage counters for KAPLAN MEKANİK PRO users.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase UID matching the document ID."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "User email address."
+        },
+        "emailVerified": {
+          "type": "boolean",
+          "description": "Whether the auth provider has verified the email."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User full name."
+        },
+        "profession": {
+          "type": "string",
+          "description": "Engineering role or title."
+        },
+        "company": {
+          "type": "string",
+          "description": "Company or workshop name."
+        },
+        "membershipTier": {
+          "type": "string",
+          "enum": ["FREE_ALL_ACCESS"],
+          "description": "Unified free full-access tier with all engineering modules unlocked."
+        },
+        "accountStatus": {
+          "type": "string",
+          "enum": ["active", "suspended"],
+          "description": "Account activation status controllable only by admins."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["member", "admin"],
+          "description": "User authorization role."
+        },
+        "calculationCount": {
+          "type": "integer",
+          "description": "Cumulative calculation actions recorded for the user."
+        },
+        "aiUsageCount": {
+          "type": "integer",
+          "description": "Cumulative KAPLAN AI requests recorded for the user."
+        },
+        "deletionRequested": {
+          "type": "boolean",
+          "description": "Whether the user submitted an account deletion request."
+        },
+        "deletionReason": {
+          "type": "string",
+          "description": "Optional reason provided when requesting account deletion."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-generated registration timestamp."
+        },
+        "lastLoginAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-generated last login timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-generated profile update timestamp."
+        }
+      },
+      "required": [
+        "userId",
+        "email",
+        "emailVerified",
+        "displayName",
+        "membershipTier",
+        "accountStatus",
+        "role",
+        "calculationCount",
+        "aiUsageCount",
+        "deletionRequested",
+        "createdAt",
+        "lastLoginAt",
+        "updatedAt"
+      ]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Authorized administrator registry document.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Admin user UID."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Admin email."
+        }
+      },
+      "required": ["uid", "email"]
+    },
+    "AiUsageLog": {
+      "title": "AiUsageLog",
+      "description": "Audit log entry for KAPLAN AI feature invocations and provider capacity tracking.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "UID of the user who triggered the AI request."
+        },
+        "userEmail": {
+          "type": "string",
+          "format": "email",
+          "description": "Email snapshot for admin reporting."
+        },
+        "feature": {
+          "type": "string",
+          "enum": ["chat", "part_recognition", "pdf_analysis", "drawing_analysis"],
+          "description": "KAPLAN AI feature invoked."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["success", "error", "capacity_notice"],
+          "description": "Outcome of the AI invocation."
+        },
+        "latencyMs": {
+          "type": "integer",
+          "description": "Execution duration in milliseconds."
+        },
+        "summary": {
+          "type": "string",
+          "description": "Short non-sensitive request summary."
+        },
+        "errorMessage": {
+          "type": "string",
+          "description": "Optional diagnostic message on failure."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-generated event timestamp."
+        }
+      },
+      "required": ["userId", "userEmail", "feature", "status", "latencyMs", "summary", "createdAt"]
+    },
+    "SystemErrorLog": {
+      "title": "SystemErrorLog",
+      "description": "System and AI provider error diagnostic record visible to admins.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "UID associated with the session."
+        },
+        "module": {
+          "type": "string",
+          "description": "Module name where the error occurred."
+        },
+        "errorCode": {
+          "type": "string",
+          "description": "Normalized error code or provider exception type."
+        },
+        "message": {
+          "type": "string",
+          "description": "Diagnostic error description."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-generated timestamp."
+        }
+      },
+      "required": ["userId", "module", "errorCode", "message", "createdAt"]
+    },
+    "AiCapacityConfig": {
+      "title": "AiCapacityConfig",
+      "description": "Admin-managed provider capacity and service status metadata.",
+      "type": "object",
+      "properties": {
+        "providerName": {
+          "type": "string",
+          "description": "Upstream AI provider label."
+        },
+        "aiServiceEnabled": {
+          "type": "boolean",
+          "description": "Whether AI assistant requests are currently enabled."
+        },
+        "dailySoftLimitInfo": {
+          "type": "string",
+          "description": "Informational note about provider daily capacity."
+        },
+        "monthlyCapacityNote": {
+          "type": "string",
+          "description": "Informational note about monthly provider limits."
+        },
+        "providerStatusNote": {
+          "type": "string",
+          "description": "Status message shown to administrators and users."
+        },
+        "updatedByUid": {
+          "type": "string",
+          "description": "Admin UID that last updated the capacity record."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-generated update timestamp."
+        }
+      },
+      "required": [
+        "providerName",
+        "aiServiceEnabled",
+        "dailySoftLimitInfo",
+        "monthlyCapacityNote",
+        "providerStatusNote",
+        "updatedByUid",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Per-user membership profiles, usage counts, and account status."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Authorized administrator registry."
+    },
+    "/ai_usage_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AiUsageLog" },
+      "description": "Append-only KAPLAN AI usage log entries."
+    },
+    "/system_error_logs/{logId}": {
+      "schema": { "$ref": "#/entities/SystemErrorLog" },
+      "description": "Append-only system and AI provider error logs."
+    },
+    "/system_config/{configId}": {
+      "schema": { "$ref": "#/entities/AiCapacityConfig" },
+      "description": "System-wide AI provider capacity status configuration."
+    }
+  }
+}
