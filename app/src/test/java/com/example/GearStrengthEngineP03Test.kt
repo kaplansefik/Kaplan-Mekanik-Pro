@@ -170,6 +170,7 @@ class GearStrengthEngineP03Test {
         assertEquals(200.0, unknownRes.allowableBendingStressMpa, 0.001)
         assertEquals(500.0, unknownRes.allowableContactStressMpa, 0.001)
         assertNotNull(unknownRes.materialWarning)
-        assertTrue(unknownRes.materialWarning!!.contains("doğrulanmış özel dayanım verisi bulunamadı"))
+        assertTrue(unknownRes.materialWarning!!.contains("KRİTİK TASARIM UYARISI"))
+        assertTrue(unknownRes.materialWarning!!.contains("tasarım/onay amacıyla KULLANILMAMALIDIR"))
     }
 }
