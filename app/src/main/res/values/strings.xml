@@ -1,3 +1,5 @@
 <resources>
     <string name="app_name">Kaplan Mekanik Pro</string>
+    <!-- Empty fallback keeps CI builds compilable when the private Firebase config is absent. -->
+    <string name="default_web_client_id" translatable="false"></string>
 </resources>
