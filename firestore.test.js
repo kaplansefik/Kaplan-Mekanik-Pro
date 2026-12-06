@@ -106,7 +106,7 @@ test("Authenticated user can register own FREE_ALL_ACCESS profile and update all
     aliceDb.collection("users").doc(ALICE_UID).update({
       displayName: "Alice Kaplan",
       profession: "Kıdemli Mühendis",
-      calculationCount: 5,
+      calculationCount: 1,
       deletionRequested: true,
       deletionReason: "Hesap testi",
       updatedAt: new Date(),
@@ -161,6 +161,28 @@ test("Regular user cannot escalate role, unsuspend self, or spoof membershipTier
   await assertFails(
     aliceDb.collection("users").doc(ALICE_UID).update({
       role: "admin",
+      updatedAt: new Date(),
+    })
+  );
+
+  // Usage counters are client-updatable only by one legitimate increment per operation.
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      calculationCount: 999,
+      updatedAt: new Date(),
+    })
+  );
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      aiUsageCount: 500,
+      updatedAt: new Date(),
+    })
+  );
+
+  // Email verification status must match the signed-in Firebase Auth token.
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      emailVerified: false,
       updatedAt: new Date(),
     })
   );
