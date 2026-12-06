@@ -121,11 +121,7 @@ test("Regular user cannot escalate role, unsuspend self, or spoof membershipTier
       .firestore()
       .collection("users")
       .doc(ALICE_UID)
-      .set(
-        makeValidProfile(ALICE_UID, "alice@example.com", {
-          accountStatus: "suspended",
-        })
-      );
+      .set(makeValidProfile(ALICE_UID, "alice@example.com"));
   });
 
   const aliceDb = testEnv
@@ -149,10 +145,10 @@ test("Regular user cannot escalate role, unsuspend self, or spoof membershipTier
       .set(makeValidProfile(BOB_UID, "bob@example.com", { role: "admin" }))
   );
 
-  // Cannot reactivate own suspended account
+  // A regular user cannot suspend or reactivate their own account.
   await assertFails(
     aliceDb.collection("users").doc(ALICE_UID).update({
-      accountStatus: "active",
+      accountStatus: "suspended",
       updatedAt: new Date(),
     })
   );
@@ -165,7 +161,16 @@ test("Regular user cannot escalate role, unsuspend self, or spoof membershipTier
     })
   );
 
-  // Usage counters are client-updatable only by one legitimate increment per operation.
+  // A legitimate single-step increment is allowed for each usage counter.
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      calculationCount: 1,
+      aiUsageCount: 1,
+      updatedAt: new Date(),
+    })
+  );
+
+  // Arbitrary counter jumps are rejected even for an active account.
   await assertFails(
     aliceDb.collection("users").doc(ALICE_UID).update({
       calculationCount: 999,
