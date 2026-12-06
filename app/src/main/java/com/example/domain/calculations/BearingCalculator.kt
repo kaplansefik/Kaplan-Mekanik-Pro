@@ -167,7 +167,7 @@ object BearingCalculator {
         fr: Double,
         c0: Double
     ): Pair<Double, Double> {
-        val ratio = if (fr > 0.0) fa / fr else 0.0
+        val ratio = when { fr > 0.0 -> fa / fr; fa > 0.0 -> Double.POSITIVE_INFINITY; else -> 0.0 }
         return when (category) {
             BearingCategory.DEEP_GROOVE_BALL -> {
                 // e değeri yaklaşık fa / C0 oranına göre 0.22 - 0.38 arasında değişir
