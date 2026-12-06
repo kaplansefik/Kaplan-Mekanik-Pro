@@ -46,6 +46,17 @@ jobs:
       - name: Run unit tests
         run: ./gradlew --no-daemon testDebugUnitTest
 
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install Firebase rules test dependencies
+        run: npm install --no-save firebase-tools firebase @firebase/rules-unit-testing
+
+      - name: Run Firestore security rules tests
+        run: npx firebase emulators:exec --project demo-no-project --only firestore "node --test firestore.test.js"
+
       - name: Build debug APK
         run: ./gradlew --no-daemon assembleDebug
 
