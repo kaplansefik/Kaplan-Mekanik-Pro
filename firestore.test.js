@@ -192,6 +192,22 @@ test("Regular user cannot escalate role, unsuspend self, or spoof membershipTier
     })
   );
 
+  // A user cannot replace the email address stored in their own profile.
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      email: "attacker@example.com",
+      updatedAt: new Date(),
+    })
+  );
+
+  // Usage counters are monotonic and cannot be rolled back.
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      calculationCount: 0,
+      updatedAt: new Date(),
+    })
+  );
+
   // Cannot inject unknown ghost fields
   await assertFails(
     aliceDb.collection("users").doc(ALICE_UID).update({
