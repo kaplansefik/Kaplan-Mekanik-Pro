@@ -116,13 +116,13 @@ class BrandLogoIntegrationTest {
         composeRule.waitForIdle()
 
         composeRule.onAllNodesWithTag("kaplan_splash_overlay").assertCountEquals(0)
-        composeRule.onNodeWithTag("membership_signin_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("membership_profile_card").assertIsDisplayed()
         composeRule.onNodeWithTag("btn_google_sign_in").assertIsDisplayed()
 
         signedIn = true
         composeRule.waitForIdle()
 
-        composeRule.onAllNodesWithTag("membership_signin_card").assertCountEquals(0)
+        composeRule.onAllNodesWithTag("membership_profile_card").assertCountEquals(0)
         composeRule.onNodeWithTag("dashboard_home_lazy_column").assertIsDisplayed()
         composeRule.onNodeWithTag("platform_9_disciplines_section").assertIsDisplayed()
     }
