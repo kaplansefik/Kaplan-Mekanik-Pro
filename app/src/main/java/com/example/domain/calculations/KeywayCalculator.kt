@@ -425,6 +425,20 @@ object KeywayCalculator {
         val missing = mutableListOf<String>()
         val failed = mutableListOf<String>()
 
+        // A supplied custom dimension must never be silently replaced by a DIN
+        // default when it is invalid; make the calculation explicitly unsafe.
+        val invalidCustomDimensions = listOf(
+            "Özel kama genişliği b" to customWidthB_Mm,
+            "Özel kama yüksekliği h" to customHeightH_Mm,
+            "Özel mil kanal derinliği t1" to customShaftDepthT1_Mm,
+            "Özel göbek kanal derinliği t2" to customHubDepthT2_Mm
+        ).filter { (_, value) ->
+            value != null && (!value.isFinite() || value <= 0.0)
+        }
+        invalidCustomDimensions.forEach { (label, value) ->
+            failed.add("Geçersiz " + label + ": " + value + ". Pozitif ve sonlu bir ölçü girilmelidir; standart ölçüye otomatik geri dönüş yapılmadı.")
+        }
+
         val isDInvalid = shaftDiameterMm.isNaN() || shaftDiameterMm.isInfinite() || shaftDiameterMm <= 0.0
         val isTorqueInvalid = torqueNm != null && (torqueNm.isNaN() || torqueNm.isInfinite() || torqueNm <= 0.0)
         val isHubInvalid = hubLengthMm != null && (hubLengthMm.isNaN() || hubLengthMm.isInfinite() || hubLengthMm <= 0.0)
