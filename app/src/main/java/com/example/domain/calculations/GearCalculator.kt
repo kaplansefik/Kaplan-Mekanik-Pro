@@ -109,7 +109,7 @@ object GearCalculator {
             lower.contains("poliamid") || lower.contains("pa66") ->
                 GearMaterialProps(45.0, 90.0, "Dikkat: Poliamid malzeme plastik esaslıdır, yüksek sıcaklıkta yük kapasitesi düşer.")
             else ->
-                GearMaterialProps(200.0, 500.0, "Uyarı: Seçilen malzeme (${matName}) için doğrulanmış özel dayanım verisi bulunamadı; standart karbon çeliği varsayılan değerleri (200/500 MPa) kullanılmıştır.")
+                GearMaterialProps(200.0, 500.0, "KRİTİK TASARIM UYARISI: ${matName} için doğrulanmış malzeme dayanım verisi bulunamadı. 200/500 MPa değerleri yalnızca yazılımın geçici ön değerlendirme varsayımıdır; gerçek malzeme sertifikası ve ısıl işlem doğrulanmadan emniyet faktörleri tasarım/onay amacıyla KULLANILMAMALIDIR.")
         }
     }
 

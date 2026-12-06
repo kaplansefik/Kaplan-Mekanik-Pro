@@ -41,7 +41,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "w412dp-h915dp-xxhdpi")
+@Config(sdk = [35], qualifiers = "w412dp-h915dp-xxhdpi")
 class KeywayModuleP45Test {
 
     @get:Rule
@@ -322,4 +322,77 @@ class KeywayModuleP45Test {
             assertTrue("Calculation favorite for keyway must exist", favKeys.any { it.startsWith("CALC|keyway|") })
         }
     }
+
+    @Test
+    fun domain_invalidCustomCrossSectionDimensions_areRejectedWithoutSilentStandardFallback() {
+        val base = mapOf(
+            "shaftDiameterMm" to 40.0,
+            "torqueNm" to 120.0,
+            "allowableShearMpa" to 74.0,
+            "allowableCrushingMpa" to 113.6,
+            "hubLengthMm" to 60.0
+        )
+        val results = listOf(
+            KeywayCalculator.calculate(
+                shaftDiameterMm = base.getValue("shaftDiameterMm"),
+                torqueNm = base.getValue("torqueNm"),
+                allowableShearMpa = base.getValue("allowableShearMpa"),
+                allowableCrushingMpa = base.getValue("allowableCrushingMpa"),
+                hubLengthMm = base.getValue("hubLengthMm"),
+                customWidthB_Mm = -1.0
+            ),
+            KeywayCalculator.calculate(
+                shaftDiameterMm = base.getValue("shaftDiameterMm"),
+                torqueNm = base.getValue("torqueNm"),
+                allowableShearMpa = base.getValue("allowableShearMpa"),
+                allowableCrushingMpa = base.getValue("allowableCrushingMpa"),
+                hubLengthMm = base.getValue("hubLengthMm"),
+                customHeightH_Mm = 0.0
+            ),
+            KeywayCalculator.calculate(
+                shaftDiameterMm = base.getValue("shaftDiameterMm"),
+                torqueNm = base.getValue("torqueNm"),
+                allowableShearMpa = base.getValue("allowableShearMpa"),
+                allowableCrushingMpa = base.getValue("allowableCrushingMpa"),
+                hubLengthMm = base.getValue("hubLengthMm"),
+                customShaftDepthT1_Mm = Double.NaN
+            ),
+            KeywayCalculator.calculate(
+                shaftDiameterMm = base.getValue("shaftDiameterMm"),
+                torqueNm = base.getValue("torqueNm"),
+                allowableShearMpa = base.getValue("allowableShearMpa"),
+                allowableCrushingMpa = base.getValue("allowableCrushingMpa"),
+                hubLengthMm = base.getValue("hubLengthMm"),
+                customHubDepthT2_Mm = Double.POSITIVE_INFINITY
+            )
+        )
+
+        results.forEach { result ->
+            assertEquals(KeywaySafetyTier.UNSAFE_RED, result.safetyTier)
+            assertFalse(result.isAllChecksPassed)
+            assertTrue(result.failedChecks.any { it.contains("Geçersiz Özel") })
+        }
+    }
+
+    @Test
+    fun domain_manualKeyLengthExceedingHub_isReportedAndContactIsCapped() {
+        val result = KeywayCalculator.calculate(
+            shaftDiameterMm = 40.0,
+            manualLengthMm = 70.0,
+            keyType = KeywayType.PARALLEL_FORM_B,
+            torqueNm = 120.0,
+            allowableShearMpa = 74.0,
+            allowableCrushingMpa = 113.6,
+            hubLengthMm = 60.0,
+            deductRoundedEnds = true
+        )
+
+        assertEquals(70.0, result.recommendedStandardLengthMm ?: 0.0, 0.01)
+        assertEquals(60.0, result.effectiveContactLengthMm ?: 0.0, 0.01)
+        assertTrue(result.exceedsHubLength)
+        assertEquals(KeywaySafetyTier.UNSAFE_RED, result.safetyTier)
+        assertFalse(result.isAllChecksPassed)
+        assertTrue(result.failedChecks.any { it.contains("göbek uzunluğunu") })
+    }
+
 }

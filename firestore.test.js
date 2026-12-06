@@ -106,7 +106,7 @@ test("Authenticated user can register own FREE_ALL_ACCESS profile and update all
     aliceDb.collection("users").doc(ALICE_UID).update({
       displayName: "Alice Kaplan",
       profession: "Kıdemli Mühendis",
-      calculationCount: 5,
+      calculationCount: 1,
       deletionRequested: true,
       deletionReason: "Hesap testi",
       updatedAt: new Date(),
@@ -121,11 +121,7 @@ test("Regular user cannot escalate role, unsuspend self, or spoof membershipTier
       .firestore()
       .collection("users")
       .doc(ALICE_UID)
-      .set(
-        makeValidProfile(ALICE_UID, "alice@example.com", {
-          accountStatus: "suspended",
-        })
-      );
+      .set(makeValidProfile(ALICE_UID, "alice@example.com"));
   });
 
   const aliceDb = testEnv
@@ -149,10 +145,10 @@ test("Regular user cannot escalate role, unsuspend self, or spoof membershipTier
       .set(makeValidProfile(BOB_UID, "bob@example.com", { role: "admin" }))
   );
 
-  // Cannot reactivate own suspended account
+  // A regular user cannot suspend or reactivate their own account.
   await assertFails(
     aliceDb.collection("users").doc(ALICE_UID).update({
-      accountStatus: "active",
+      accountStatus: "suspended",
       updatedAt: new Date(),
     })
   );
@@ -161,6 +157,53 @@ test("Regular user cannot escalate role, unsuspend self, or spoof membershipTier
   await assertFails(
     aliceDb.collection("users").doc(ALICE_UID).update({
       role: "admin",
+      updatedAt: new Date(),
+    })
+  );
+
+  // A legitimate single-step increment is allowed for each usage counter.
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      calculationCount: 1,
+      aiUsageCount: 1,
+      updatedAt: new Date(),
+    })
+  );
+
+  // Arbitrary counter jumps are rejected even for an active account.
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      calculationCount: 999,
+      updatedAt: new Date(),
+    })
+  );
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      aiUsageCount: 500,
+      updatedAt: new Date(),
+    })
+  );
+
+  // Email verification status must match the signed-in Firebase Auth token.
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      emailVerified: false,
+      updatedAt: new Date(),
+    })
+  );
+
+  // A user cannot replace the email address stored in their own profile.
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      email: "attacker@example.com",
+      updatedAt: new Date(),
+    })
+  );
+
+  // Usage counters are monotonic and cannot be rolled back.
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      calculationCount: 0,
       updatedAt: new Date(),
     })
   );

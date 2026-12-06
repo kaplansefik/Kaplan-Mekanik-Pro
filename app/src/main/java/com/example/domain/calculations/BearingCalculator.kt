@@ -46,7 +46,8 @@ object BearingCalculator {
         bearingCode: String? = null,
         speedLimitRpm: Double? = null
     ): BearingCalculationResult {
-        val fr = radialLoadFr_kN.coerceAtLeast(0.001)
+        // Zero radial load is valid for thrust bearings; do not fabricate a radial load.
+        val fr = radialLoadFr_kN.coerceAtLeast(0.0)
         val fa = axialLoadFa_kN.coerceAtLeast(0.0)
         val c = dynamicRatingC_kN.coerceAtLeast(0.01)
         val c0 = staticRatingC0_kN.coerceAtLeast(0.01)
@@ -65,7 +66,7 @@ object BearingCalculator {
         }
 
         // P = X·Fr + Y·Fa
-        val pEquiv = (calcX * fr + calcY * fa).coerceAtLeast(fr)
+        val pEquiv = (calcX * fr + calcY * fa).coerceAtLeast(maxOf(fr, 0.001))
 
         // 2. Eşdeğer statik yük: P0 = X0·Fr + Y0·Fa (veya en az Fr)
         val x0 = customP0_X0 ?: 0.6
@@ -111,7 +112,8 @@ object BearingCalculator {
 
         val steps = buildString {
             appendLine("1. YÜK VE KATSAYI BELİRLEME (ISO 281):")
-            appendLine("   • Radyal Yük: Fr = $fr kN, Eksenel Yük: Fa = $fa kN (Fa/Fr = ${String.format("%.3f", fa / fr)})")
+            val axialRadialRatio = when { fr > 0.0 -> String.format("%.3f", fa / fr); fa > 0.0 -> "∞ (saf eksenel yük)"; else -> "tanımsız" }
+            appendLine("   • Radyal Yük: Fr = $fr kN, Eksenel Yük: Fa = $fa kN (Fa/Fr = $axialRadialRatio)")
             appendLine("   • Dinamik Yük Katsayıları: X = ${String.format("%.2f", calcX)}, Y = ${String.format("%.2f", calcY)}")
             appendLine("   • Eşdeğer Dinamik Yük: P = X·Fr + Y·Fa = ($calcX × $fr) + ($calcY × $fa) = ${String.format("%.3f", pEquiv)} kN")
             appendLine("   • Eşdeğer Statik Yük: P₀ = X₀·Fr + Y₀·Fa = ${String.format("%.3f", p0)} kN")
@@ -165,7 +167,7 @@ object BearingCalculator {
         fr: Double,
         c0: Double
     ): Pair<Double, Double> {
-        val ratio = if (fr > 0.0) fa / fr else 0.0
+        val ratio = when { fr > 0.0 -> fa / fr; fa > 0.0 -> Double.POSITIVE_INFINITY; else -> 0.0 }
         return when (category) {
             BearingCategory.DEEP_GROOVE_BALL -> {
                 // e değeri yaklaşık fa / C0 oranına göre 0.22 - 0.38 arasında değişir

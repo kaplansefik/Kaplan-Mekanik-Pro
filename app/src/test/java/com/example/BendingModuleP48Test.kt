@@ -55,7 +55,7 @@ import kotlin.math.cbrt
 import kotlin.math.pow
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "w412dp-h915dp-xxhdpi")
+@Config(sdk = [35], qualifiers = "w412dp-h915dp-xxhdpi")
 class BendingModuleP48Test {
 
     @get:Rule
@@ -631,7 +631,7 @@ class BendingModuleP48Test {
     }
 
     @Test
-    @Config(sdk = [36], qualifiers = "w320dp-h640dp-mdpi")
+    @Config(sdk = [35], qualifiers = "w320dp-h640dp-mdpi")
     fun ui_narrowScreen320dp_rendersBendingTabsAndDrawingCleanly() {
         composeRule.setContent {
             KaplanMekanikTheme {

@@ -425,6 +425,20 @@ object KeywayCalculator {
         val missing = mutableListOf<String>()
         val failed = mutableListOf<String>()
 
+        // A supplied custom dimension must never be silently replaced by a DIN
+        // default when it is invalid; make the calculation explicitly unsafe.
+        val invalidCustomDimensions = listOf(
+            "Özel kama genişliği b" to customWidthB_Mm,
+            "Özel kama yüksekliği h" to customHeightH_Mm,
+            "Özel mil kanal derinliği t1" to customShaftDepthT1_Mm,
+            "Özel göbek kanal derinliği t2" to customHubDepthT2_Mm
+        ).filter { (_, value) ->
+            value != null && (!value.isFinite() || value <= 0.0)
+        }
+        invalidCustomDimensions.forEach { (label, value) ->
+            failed.add("Geçersiz " + label + ": " + value + ". Pozitif ve sonlu bir ölçü girilmelidir; standart ölçüye otomatik geri dönüş yapılmadı.")
+        }
+
         val isDInvalid = shaftDiameterMm.isNaN() || shaftDiameterMm.isInfinite() || shaftDiameterMm <= 0.0
         val isTorqueInvalid = torqueNm != null && (torqueNm.isNaN() || torqueNm.isInfinite() || torqueNm <= 0.0)
         val isHubInvalid = hubLengthMm != null && (hubLengthMm.isNaN() || hubLengthMm.isInfinite() || hubLengthMm <= 0.0)
@@ -779,20 +793,17 @@ object KeywayCalculator {
         val noSuitableStdLen = lMinReq != null && fittingStdLength == null && manualLengthMm == null
 
         // Never recommend a key length exceeding hubLengthMm
+        // Preserve the user's entered length for transparent reporting. If it exceeds
+        // the hub, only the portion physically supported by the hub may carry load.
         val chosenLength = when {
-            manualLengthMm != null && manualLengthMm > 0.0 -> {
-                if (hubLengthMm != null && hubLengthMm > 0.0 && manualLengthMm > hubLengthMm) {
-                    validStdLengths.lastOrNull()
-                } else {
-                    manualLengthMm
-                }
-            }
+            manualLengthMm != null && manualLengthMm > 0.0 -> manualLengthMm
             lMinReq != null -> fittingStdLength ?: validStdLengths.lastOrNull()
             else -> null
         }
 
         val effectiveContactLengthMm = chosenLength?.let { len ->
-            (len - endDeductMm).coerceAtLeast(1.0)
+            val supportedLength = sanitizedHubLengthMm?.let { minOf(len, it) } ?: len
+            (supportedLength - endDeductMm).coerceAtLeast(1.0)
         }
 
         val stdVerification = verifyStandardDimensions(
