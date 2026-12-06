@@ -13,6 +13,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -47,7 +48,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "w1280dp-h1280dp-xxhdpi")
+@Config(sdk = [34], qualifiers = "w1280dp-h1280dp-xxhdpi")
 class ToleranceDropdownTest {
 
     @get:Rule
@@ -221,11 +222,11 @@ class ToleranceDropdownTest {
         composeRule.onNodeWithText("g6 – Mil toleransı").assertIsDisplayed()
         composeRule.onNodeWithText("g konumu (Mil): Küçük harf g mil tolerans bölgesi sıfır çizgisinin hemen altında", substring = true).assertIsDisplayed()
         composeRule.onNodeWithText("IT6: Tolerans kalite sınıfı 6'dır.", substring = true).assertIsDisplayed()
-        composeRule.onNodeWithText("Gerçek sapmalar (ISO 286): Üst sapma es = -9 µm, Alt sapma ei = -24.6 µm (IT6 = 15.6 µm)").assertIsDisplayed()
+        composeRule.onNodeWithText("Gerçek sapmalar (ISO 286): Üst sapma es = -9 µm, Alt sapma ei = -25 µm (IT6 = 16 µm)").assertIsDisplayed()
 
         val defaultFit = ToleranceCalculator.calculateFit(50.0, "H7", "g6")
         composeRule.onNodeWithText("Ø50.0 H7/g6").assertIsDisplayed()
-        composeRule.onNodeWithText("${defaultFit.maxClearanceMicrons?.toInt()} µm").assertIsDisplayed()
+        composeRule.onAllNodesWithText("${defaultFit.maxClearanceMicrons?.toInt()} µm").onFirst().assertIsDisplayed()
     }
 
     @Test
@@ -244,8 +245,8 @@ class ToleranceDropdownTest {
             composeRule.onNodeWithTag("hole_option_$code").assertDoesNotExist()
             composeRule.onNodeWithText("$code – Delik toleransı").assertIsDisplayed()
             scrollVerticalListToTag("tolerance_band_canvas")
-            composeRule.onNodeWithText("Mavi: Delik ($code)", substring = true).assertIsDisplayed()
-            composeRule.onNodeWithText("Turkuaz: Mil (g6)", substring = true).assertIsDisplayed()
+            composeRule.onNodeWithText("Turuncu: Delik ($code)", substring = true).assertIsDisplayed()
+            composeRule.onNodeWithText("Gümüş: Mil (g6)", substring = true).assertIsDisplayed()
         }
 
         // 6..10: Scroll down to Shaft menu and select h6, k6, p6, js6 (hole stays H7)
@@ -259,8 +260,8 @@ class ToleranceDropdownTest {
             composeRule.onNodeWithTag("shaft_option_$code").assertDoesNotExist()
             composeRule.onNodeWithText("$code – Mil toleransı").assertIsDisplayed()
             scrollVerticalListToTag("tolerance_band_canvas")
-            composeRule.onNodeWithText("Mavi: Delik (H7)", substring = true).assertIsDisplayed()
-            composeRule.onNodeWithText("Turkuaz: Mil ($code)", substring = true).assertIsDisplayed()
+            composeRule.onNodeWithText("Turuncu: Delik (H7)", substring = true).assertIsDisplayed()
+            composeRule.onNodeWithText("Gümüş: Mil ($code)", substring = true).assertIsDisplayed()
         }
 
         // 11: Scroll screen down to results and back up, then change hole again to F8
@@ -305,7 +306,7 @@ class ToleranceDropdownTest {
             composeRule.onNodeWithText(option.cardHeader).assertIsDisplayed()
             composeRule.onNodeWithText(option.letterExplanation, substring = true).assertIsDisplayed()
             composeRule.onNodeWithText(option.itGradeExplanation, substring = true).assertIsDisplayed()
-            composeRule.onNodeWithText("Mavi: Delik (${option.code})", substring = true).assertIsDisplayed()
+            composeRule.onNodeWithText("Turuncu: Delik (${option.code})", substring = true).assertIsDisplayed()
         }
 
         composeRule.onNodeWithTag("dropdown_hole_tolerance").performClick()
@@ -322,7 +323,7 @@ class ToleranceDropdownTest {
             composeRule.onNodeWithText(option.cardHeader).assertIsDisplayed()
             composeRule.onNodeWithText(option.letterExplanation, substring = true).assertIsDisplayed()
             composeRule.onNodeWithText(option.itGradeExplanation, substring = true).assertIsDisplayed()
-            composeRule.onNodeWithText("Turkuaz: Mil (${option.code})", substring = true).assertIsDisplayed()
+            composeRule.onNodeWithText("Gümüş: Mil (${option.code})", substring = true).assertIsDisplayed()
         }
 
         composeRule.onNodeWithTag("dropdown_shaft_tolerance").performClick()
@@ -330,7 +331,7 @@ class ToleranceDropdownTest {
         val fitH7s6 = ToleranceCalculator.calculateFit(50.0, "H7", "s6")
         composeRule.onNodeWithText("Ø50.0 H7/s6").assertIsDisplayed()
         composeRule.onNodeWithText("Sıkı Geçme").assertIsDisplayed()
-        composeRule.onNodeWithText("${fitH7s6.maxInterferenceMicrons?.toInt()} µm").assertIsDisplayed()
+        composeRule.onAllNodesWithText("${fitH7s6.maxInterferenceMicrons?.toInt()} µm").onFirst().assertIsDisplayed()
         composeRule.onNodeWithTag("tolerance_band_canvas").assertIsDisplayed()
     }
 
@@ -341,10 +342,10 @@ class ToleranceDropdownTest {
         composeRule.onNodeWithTag("input_nominal_diameter").performTextReplacement("80")
         val fit80 = ToleranceCalculator.calculateFit(80.0, "H7", "g6")
 
-        composeRule.onNodeWithText("Gerçek sapmalar (ISO 286): Üst sapma ES = +29.7 µm, Alt sapma EI = 0 µm (IT7 = 29.7 µm)").assertIsDisplayed()
-        composeRule.onNodeWithText("Gerçek sapmalar (ISO 286): Üst sapma es = -10 µm, Alt sapma ei = -28.6 µm (IT6 = 18.6 µm)").assertIsDisplayed()
+        composeRule.onNodeWithText("Gerçek sapmalar (ISO 286): Üst sapma ES = +30 µm, Alt sapma EI = 0 µm (IT7 = 30 µm)").assertIsDisplayed()
+        composeRule.onNodeWithText("Gerçek sapmalar (ISO 286): Üst sapma es = -10 µm, Alt sapma ei = -29 µm (IT6 = 19 µm)").assertIsDisplayed()
         composeRule.onNodeWithText("Ø80.0 H7/g6").assertIsDisplayed()
-        composeRule.onNodeWithText("${fit80.maxClearanceMicrons?.toInt()} µm").assertIsDisplayed()
+        composeRule.onAllNodesWithText("${fit80.maxClearanceMicrons?.toInt()} µm").onFirst().assertIsDisplayed()
     }
 
     @Test
@@ -369,5 +370,41 @@ class ToleranceDropdownTest {
         composeRule.onNodeWithTag("shaft_tolerance_description").assertIsDisplayed()
         val shaftDescBounds = composeRule.onNodeWithTag("shaft_tolerance_description").getBoundsInRoot()
         assertTrue(shaftDescBounds.left >= 0.dp && shaftDescBounds.right <= 360.dp)
+    }
+
+    @Test
+    fun `invalid inputs suppress stale results and custom ISO 286 classes plus comma decimals calculate accurately`() {
+        setToleranceScreen()
+
+        // Comma decimal input "50,5" falls into (50, 80] step where H7/g6 is 10..59 um
+        composeRule.onNodeWithTag("input_nominal_diameter").performTextReplacement("50,5")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Ø50.5 H7/g6").assertIsDisplayed()
+        composeRule.onAllNodesWithText("59 µm").onFirst().assertIsDisplayed()
+
+        // Invalid out-of-range diameter (> 500 mm) suppresses ResultCard and shows error card
+        composeRule.onNodeWithTag("input_nominal_diameter").performTextReplacement("550")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("tolerance_validation_error_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("result_card").assertDoesNotExist()
+
+        // Restore valid diameter 50 and toggle custom ISO 286 class entry
+        composeRule.onNodeWithTag("input_nominal_diameter").performTextReplacement("50")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("switch_custom_tolerance_class").performClick()
+        composeRule.waitForIdle()
+
+        // Unsupported hole class "Q7" is strictly rejected without fallback
+        composeRule.onNodeWithTag("input_custom_hole_class").performTextReplacement("Q7")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("tolerance_validation_error_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("result_card").assertDoesNotExist()
+
+        // Valid custom ISO 286 classes A11 / h11 at D=50 -> Clearance 320..640 um
+        composeRule.onNodeWithTag("input_custom_hole_class").performTextReplacement("A11")
+        composeRule.onNodeWithTag("input_custom_shaft_class").performTextReplacement("h11")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Ø50.0 A11/h11").assertIsDisplayed()
+        composeRule.onAllNodesWithText("640 µm").onFirst().assertIsDisplayed()
     }
 }

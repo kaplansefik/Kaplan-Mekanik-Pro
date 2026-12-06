@@ -95,7 +95,7 @@ fun MaintenanceToolScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Color(0xFF0B0D11))
+                .background(Color(0xFF0B0C0F))
                 .horizontalScroll(rememberScrollState())
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),

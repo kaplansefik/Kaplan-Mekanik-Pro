@@ -190,7 +190,19 @@ data class KeywayCalculationResult(
     val overallSafetyFactor: Double? = null,
     val designMethodSource: String = METHOD_REFERENCE,
     val shaftMaterialNote: String? = null,
-    val hubMaterialNote: String? = null
+    val hubMaterialNote: String? = null,
+    // P0.5 Separate Shaft & Hub Surface Bearing Stresses & Failure Alternatives
+    val shaftCrushingStressMpa: Double? = null,
+    val hubCrushingStressMpa: Double? = null,
+    val shaftCrushingSafetyFactor: Double? = null,
+    val hubCrushingSafetyFactor: Double? = null,
+    val shaftAllowableCrushingMpa: Double? = null,
+    val hubAllowableCrushingMpa: Double? = null,
+    val isShaftCrushingSafe: Boolean? = null,
+    val isHubCrushingSafe: Boolean? = null,
+    val requiredLengthCrushingShaftMm: Double? = null,
+    val requiredLengthCrushingHubMm: Double? = null,
+    val alternativeRecommendations: List<String> = emptyList()
 ) {
     companion object {
         const val METHOD_REFERENCE =
@@ -406,16 +418,33 @@ object KeywayCalculator {
         operatingCondition: KeywayOperatingCondition = KeywayOperatingCondition.STEADY,
         deductRoundedEnds: Boolean = false,
         shaftMaterialNote: String? = null,
-        hubMaterialNote: String? = null
+        hubMaterialNote: String? = null,
+        shaftAllowableCrushingMpa: Double? = null,
+        hubAllowableCrushingMpa: Double? = null
     ): KeywayCalculationResult {
         val missing = mutableListOf<String>()
         val failed = mutableListOf<String>()
-        val safeD = shaftDiameterMm.coerceAtLeast(0.0)
-        val safeMinShearS = minShearSafetyFactor.coerceAtLeast(1.0)
-        val safeMinCrushS = minCrushingSafetyFactor.coerceAtLeast(1.0)
-        val safeLowMarginPct = lowMarginPercent.coerceIn(0.0, 50.0)
+
+        val isDInvalid = shaftDiameterMm.isNaN() || shaftDiameterMm.isInfinite() || shaftDiameterMm <= 0.0
+        val isTorqueInvalid = torqueNm != null && (torqueNm.isNaN() || torqueNm.isInfinite() || torqueNm <= 0.0)
+        val isHubInvalid = hubLengthMm != null && (hubLengthMm.isNaN() || hubLengthMm.isInfinite() || hubLengthMm <= 0.0)
+        val isManualLenInvalid = manualLengthMm != null && (manualLengthMm.isNaN() || manualLengthMm.isInfinite() || manualLengthMm <= 0.0)
+        val isShearPermInvalid = allowableShearMpa != null && (allowableShearMpa.isNaN() || allowableShearMpa.isInfinite() || allowableShearMpa <= 0.0)
+        val isCrushPermInvalid = allowableCrushingMpa != null && (allowableCrushingMpa.isNaN() || allowableCrushingMpa.isInfinite() || allowableCrushingMpa <= 0.0)
+
+        val safeD = if (isDInvalid) 0.0 else shaftDiameterMm
+        val safeMinShearS = if (minShearSafetyFactor.isNaN() || minShearSafetyFactor.isInfinite()) 1.0 else minShearSafetyFactor.coerceAtLeast(1.0)
+        val safeMinCrushS = if (minCrushingSafetyFactor.isNaN() || minCrushingSafetyFactor.isInfinite()) 1.0 else minCrushingSafetyFactor.coerceAtLeast(1.0)
+        val safeLowMarginPct = if (lowMarginPercent.isNaN() || lowMarginPercent.isInfinite()) 5.0 else lowMarginPercent.coerceIn(0.0, 50.0)
         val kA = operatingCondition.factorKa
-        val designTorqueNm = torqueNm?.takeIf { it > 0.0 }?.times(kA)
+
+        val sanitizedTorqueNm = if (isTorqueInvalid) null else torqueNm
+        val sanitizedHubLengthMm = if (isHubInvalid) null else hubLengthMm
+        val sanitizedManualLengthMm = if (isManualLenInvalid) null else manualLengthMm
+        val sanitizedAllowableShearMpa = if (isShearPermInvalid) null else allowableShearMpa
+        val sanitizedAllowableCrushingMpa = if (isCrushPermInvalid) null else allowableCrushingMpa
+
+        val designTorqueNm = sanitizedTorqueNm?.takeIf { it > 0.0 }?.times(kA)
         val basisNote = buildSafetyBasisNote(
             minShearS = safeMinShearS,
             minCrushS = safeMinCrushS,
@@ -425,14 +454,20 @@ object KeywayCalculator {
         )
         val hasCustomCrossSection = customWidthB_Mm != null || customHeightH_Mm != null ||
             customShaftDepthT1_Mm != null || customHubDepthT2_Mm != null
-        val isManual = manualStandard != null || hasCustomCrossSection || manualLengthMm != null
+        val isManual = manualStandard != null || hasCustomCrossSection || sanitizedManualLengthMm != null
 
-        if (safeD <= 0.0 && manualStandard == null) {
+        if (isDInvalid || (safeD <= 0.0 && manualStandard == null)) {
             missing.add("Mil çapı d (mm) — DIN 6885-1 aralığı: 6–200 mm")
-            if (torqueNm == null || torqueNm <= 0.0) missing.add("İletilen Tork T (N·m)")
-            if (hubLengthMm == null || hubLengthMm <= 0.0) missing.add("Göbek uzunluğu L_göbek (mm)")
-            if (allowableShearMpa == null || allowableShearMpa <= 0.0) missing.add("İzin verilen kesme gerilmesi τ_izin (MPa)")
-            if (allowableCrushingMpa == null || allowableCrushingMpa <= 0.0) missing.add("İzin verilen yüzey basıncı σc_izin (MPa)")
+            if (sanitizedTorqueNm == null || sanitizedTorqueNm <= 0.0) missing.add("İletilen Tork T (N·m)")
+            if (sanitizedHubLengthMm == null || sanitizedHubLengthMm <= 0.0) missing.add("Göbek uzunluğu L_göbek (mm)")
+            if (sanitizedAllowableShearMpa == null || sanitizedAllowableShearMpa <= 0.0) missing.add("İzin verilen kesme gerilmesi τ_izin (MPa)")
+            if (sanitizedAllowableCrushingMpa == null || sanitizedAllowableCrushingMpa <= 0.0) missing.add("İzin verilen yüzey basıncı σc_izin (MPa)")
+
+            val failReasons = if (isDInvalid && (shaftDiameterMm.isNaN() || shaftDiameterMm.isInfinite() || shaftDiameterMm < 0.0)) {
+                listOf("Geçersiz mil çapı: Sıfır, negatif, NaN veya tanımsız değer girilemez.")
+            } else {
+                listOf("Geçerli mil çapı (6–200 mm) girilmediği için standart kama kesiti belirlenemedi.")
+            }
 
             return KeywayCalculationResult(
                 shaftDiameterMm = safeD,
@@ -447,11 +482,11 @@ object KeywayCalculator {
                 tolerancesText = "-",
                 missingInputs = missing,
                 isLengthFinalized = false,
-                torqueNm = torqueNm,
+                torqueNm = sanitizedTorqueNm,
                 tangentialForceN = null,
-                hubLengthMm = hubLengthMm,
-                allowableShearMpa = allowableShearMpa,
-                allowableCrushingMpa = allowableCrushingMpa,
+                hubLengthMm = sanitizedHubLengthMm,
+                allowableShearMpa = sanitizedAllowableShearMpa,
+                allowableCrushingMpa = sanitizedAllowableCrushingMpa,
                 requiredLengthShearMm = null,
                 requiredLengthCrushingMm = null,
                 requiredMinLengthMm = null,
@@ -466,13 +501,17 @@ object KeywayCalculator {
                 isCrushingSafe = null,
                 isHubCheckPassed = null,
                 exceedsHubLength = false,
-                failedChecks = listOf("Geçerli mil çapı (6–200 mm) girilmediği için standart kama kesiti belirlenemedi."),
+                failedChecks = failReasons,
                 isAllChecksPassed = false,
-                safetyStatusLabel = "VERİ EKSİK",
-                statusMessage = "Eksik veri: Kama seçimi için geçerli bir mil çapı (6–200 mm) giriniz.",
+                safetyStatusLabel = if (isDInvalid && (shaftDiameterMm.isNaN() || shaftDiameterMm.isInfinite() || shaftDiameterMm < 0.0)) "GEÇERSİZ GİRDİ" else "VERİ EKSİK",
+                statusMessage = if (isDInvalid && (shaftDiameterMm.isNaN() || shaftDiameterMm.isInfinite() || shaftDiameterMm < 0.0)) {
+                    "Hata: Geçersiz mil çapı! Mil çapı 6 ile 200 mm arasında pozitif bir sayı olmalıdır."
+                } else {
+                    "Eksik veri: Kama seçimi için geçerli bir mil çapı (6–200 mm) giriniz."
+                },
                 formulaSteps = "Hesaplama için mil çapı (d), göbek uzunluğu (L_göbek), tork (T) ve malzeme gerilme sınırları bekleniyor.",
                 materialSourceNote = materialSourceNote,
-                safetyTier = KeywaySafetyTier.INCOMPLETE_YELLOW,
+                safetyTier = if (isDInvalid && (shaftDiameterMm.isNaN() || shaftDiameterMm.isInfinite() || shaftDiameterMm < 0.0)) KeywaySafetyTier.UNSAFE_RED else KeywaySafetyTier.INCOMPLETE_YELLOW,
                 minRequiredShearSafety = safeMinShearS,
                 minRequiredCrushingSafety = safeMinCrushS,
                 lowMarginPercent = safeLowMarginPct,
@@ -507,11 +546,11 @@ object KeywayCalculator {
                 tolerancesText = "-",
                 missingInputs = missing,
                 isLengthFinalized = false,
-                torqueNm = torqueNm,
+                torqueNm = sanitizedTorqueNm,
                 tangentialForceN = null,
-                hubLengthMm = hubLengthMm,
-                allowableShearMpa = allowableShearMpa,
-                allowableCrushingMpa = allowableCrushingMpa,
+                hubLengthMm = sanitizedHubLengthMm,
+                allowableShearMpa = sanitizedAllowableShearMpa,
+                allowableCrushingMpa = sanitizedAllowableCrushingMpa,
                 requiredLengthShearMm = null,
                 requiredLengthCrushingMm = null,
                 requiredMinLengthMm = null,
@@ -553,22 +592,34 @@ object KeywayCalculator {
         val t1 = (customShaftDepthT1_Mm?.takeIf { it > 0.0 } ?: activeStandard.shaftDepthT1_Mm)
         val t2 = (customHubDepthT2_Mm?.takeIf { it > 0.0 } ?: activeStandard.hubDepthT2_Mm)
 
-        if (torqueNm == null || torqueNm <= 0.0) {
+        if (sanitizedTorqueNm == null || sanitizedTorqueNm <= 0.0) {
             missing.add("İletilen Tork değeri T (N·m) girilmelidir")
+            if (isTorqueInvalid) {
+                failed.add("Geçersiz tork değeri: Tork sıfır, negatif veya tanımsız girilemez.")
+            }
         }
-        if (hubLengthMm == null || hubLengthMm <= 0.0) {
+        if (sanitizedHubLengthMm == null || sanitizedHubLengthMm <= 0.0) {
             missing.add("Göbek uzunluğu L_göbek (mm) girilmelidir (göbek sınırı kontrolü için zorunludur)")
+            if (isHubInvalid) {
+                failed.add("Geçersiz göbek uzunluğu: Değer sıfır, negatif veya tanımsız girilemez.")
+            }
         }
-        if (allowableShearMpa == null || allowableShearMpa <= 0.0) {
+        if (sanitizedAllowableShearMpa == null || sanitizedAllowableShearMpa <= 0.0) {
             missing.add("İzin verilen kesme gerilmesi τ_izin (MPa) girilmelidir (doğrulanmış malzeme verisi yok)")
+            if (isShearPermInvalid) {
+                failed.add("Geçersiz izin verilen kesme gerilmesi: Değer sıfır, negatif veya tanımsız girilemez.")
+            }
         }
-        if (allowableCrushingMpa == null || allowableCrushingMpa <= 0.0) {
+        if (sanitizedAllowableCrushingMpa == null || sanitizedAllowableCrushingMpa <= 0.0) {
             missing.add("İzin verilen yüzey basıncı σc_izin (MPa) girilmelidir (doğrulanmış malzeme verisi yok)")
+            if (isCrushPermInvalid) {
+                failed.add("Geçersiz izin verilen yüzey basıncı: Değer sıfır, negatif veya tanımsız girilemez.")
+            }
         }
 
-        val hasTorqueAndStresses = (torqueNm != null && torqueNm > 0.0) &&
-            (allowableShearMpa != null && allowableShearMpa > 0.0) &&
-            (allowableCrushingMpa != null && allowableCrushingMpa > 0.0)
+        val hasTorqueAndStresses = (sanitizedTorqueNm != null && sanitizedTorqueNm > 0.0) &&
+            (sanitizedAllowableShearMpa != null && sanitizedAllowableShearMpa > 0.0) &&
+            (sanitizedAllowableCrushingMpa != null && sanitizedAllowableCrushingMpa > 0.0)
         val hasAllInputs = missing.isEmpty()
 
         // Early return if length cannot be calculated yet
@@ -668,11 +719,14 @@ object KeywayCalculator {
         }
 
         // Unit conversion: T_tasarim [N·mm] = (T [N·m] * K_A) * 1000
-        val effectiveDesignTorqueNm = (torqueNm ?: 0.0) * kA
+        val effectiveDesignTorqueNm = (sanitizedTorqueNm ?: 0.0) * kA
         val tNmm = effectiveDesignTorqueNm * 1000.0
         val tangentialForceN = if (tNmm > 0.0 && safeD > 0.0) (2.0 * tNmm) / safeD else null
-        val tauPerm = allowableShearMpa?.takeIf { it > 0.0 }
-        val sigmaCPerm = allowableCrushingMpa?.takeIf { it > 0.0 }
+        val tauPerm = sanitizedAllowableShearMpa?.takeIf { it > 0.0 }
+        val sigmaCPerm = sanitizedAllowableCrushingMpa?.takeIf { it > 0.0 }
+        val shaftSigmaCPerm = (shaftAllowableCrushingMpa ?: sanitizedAllowableCrushingMpa)?.takeIf { it > 0.0 }
+        val hubSigmaCPerm = (hubAllowableCrushingMpa ?: sanitizedAllowableCrushingMpa)?.takeIf { it > 0.0 }
+        val hubContactDepth = (h - t1).coerceAtLeast(0.1)
 
         // Effective contact deduction for rounded key ends when deductRoundedEnds = true
         val endDeductMm = if (deductRoundedEnds) keyType.endDeductionFactorB * b else 0.0
@@ -683,13 +737,24 @@ object KeywayCalculator {
             (2.0 * tNmm * safeMinShearS) / (safeD * b * tauPerm)
         } else null
 
-        // Surface Bearing Pressure: σc = 2·F_t / (h * L_etkin) = 4·T / (d * h * L_etkin) (h_temas ≈ h/2)
+        // Nominal Surface Bearing Pressure: σc = 2·F_t / (h * L_etkin) = 4·T / (d * h * L_etkin) (h_temas ≈ h/2)
         val lEffReqCrush = if (tNmm > 0.0 && sigmaCPerm != null && safeD > 0.0) {
             (4.0 * tNmm * safeMinCrushS) / (safeD * h * sigmaCPerm)
         } else null
 
+        // Distinct Shaft Contact Depth (t1) and Hub Contact Depth (h - t1) required lengths
+        val lEffReqCrushShaft = if (tNmm > 0.0 && shaftSigmaCPerm != null && safeD > 0.0 && t1 > 0.0) {
+            (2.0 * tNmm * safeMinCrushS) / (safeD * t1 * shaftSigmaCPerm)
+        } else null
+
+        val lEffReqCrushHub = if (tNmm > 0.0 && hubSigmaCPerm != null && safeD > 0.0 && hubContactDepth > 0.0) {
+            (2.0 * tNmm * safeMinCrushS) / (safeD * hubContactDepth * hubSigmaCPerm)
+        } else null
+
         val lReqShear = lEffReqShear?.let { it + endDeductMm }
         val lReqCrush = lEffReqCrush?.let { it + endDeductMm }
+        val lReqCrushShaft = lEffReqCrushShaft?.let { it + endDeductMm }
+        val lReqCrushHub = lEffReqCrushHub?.let { it + endDeductMm }
         val lMinReq = listOfNotNull(lReqShear, lReqCrush).maxOrNull()
 
         val governingCriterion = when {
@@ -702,8 +767,8 @@ object KeywayCalculator {
         }
 
         val allStdLengths = KeywayStandardRepository.standardKeyLengthsMm
-        val validStdLengths = if (hubLengthMm != null && hubLengthMm > 0.0) {
-            allStdLengths.filter { it <= hubLengthMm }
+        val validStdLengths = if (sanitizedHubLengthMm != null && sanitizedHubLengthMm > 0.0) {
+            allStdLengths.filter { it <= sanitizedHubLengthMm }
         } else {
             allStdLengths
         }
@@ -803,31 +868,59 @@ object KeywayCalculator {
             (4.0 * tNmm) / (safeD * h * effectiveContactLengthMm)
         } else null
 
+        val pShaftActual = if (tNmm > 0.0 && effectiveContactLengthMm != null && effectiveContactLengthMm > 0.0 && safeD > 0.0 && t1 > 0.0) {
+            (2.0 * tNmm) / (safeD * t1 * effectiveContactLengthMm)
+        } else null
+
+        val pHubActual = if (tNmm > 0.0 && effectiveContactLengthMm != null && effectiveContactLengthMm > 0.0 && safeD > 0.0 && hubContactDepth > 0.0) {
+            (2.0 * tNmm) / (safeD * hubContactDepth * effectiveContactLengthMm)
+        } else null
+
         val shearSafety = if (tauActual != null && tauActual > 0.0 && tauPerm != null) tauPerm / tauActual else null
         val crushSafety = if (sigmaCActual != null && sigmaCActual > 0.0 && sigmaCPerm != null) sigmaCPerm / sigmaCActual else null
+        val shaftCrushSafety = if (pShaftActual != null && pShaftActual > 0.0 && shaftSigmaCPerm != null) shaftSigmaCPerm / pShaftActual else null
+        val hubCrushSafety = if (pHubActual != null && pHubActual > 0.0 && hubSigmaCPerm != null) hubSigmaCPerm / pHubActual else null
         val overallSafety = listOfNotNull(shearSafety, crushSafety).minOrNull()
 
         // Separate evaluation against user-configured minimum safety criteria
         val shearSafe = shearSafety?.let { it + 1e-6 >= safeMinShearS }
         val crushSafe = crushSafety?.let { it + 1e-6 >= safeMinCrushS }
+        val shaftCrushSafe = shaftCrushSafety?.let { it + 1e-6 >= safeMinCrushS }
+        val hubCrushSafe = hubCrushSafety?.let { it + 1e-6 >= safeMinCrushS }
 
         val marginMultiplier = 1.0 + (safeLowMarginPct / 100.0)
         val shearMarginLow = shearSafe == true && shearSafety != null && shearSafety < safeMinShearS * marginMultiplier
         val crushMarginLow = crushSafe == true && crushSafety != null && crushSafety < safeMinCrushS * marginMultiplier
         val isLowMargin = shearMarginLow || crushMarginLow
 
+        // Alternative recommendations when required key length exceeds hub or no standard length fits
+        val recommendations = mutableListOf<String>()
+        if (exceedsHub || noSuitableStdLen || shearSafe == false || crushSafe == false) {
+            val reqLStr = lMinReq?.let { fmt2(it) } ?: "-"
+            val minHubSuggestion = lMinReq?.let { ceil(it).toInt() } ?: 0
+            recommendations.add(
+                "1. Göbek Boyunu Artırma: Gerekli minimum kama boyunu (L_min = $reqLStr mm) karşılayabilmek için göbek boyunu en az $minHubSuggestion mm seviyesine yükseltiniz."
+            )
+            recommendations.add(
+                "2. Daha Yüksek Mukavemetli Malzeme: Islah çeliği (ör. 42CrMo4, C45E) veya çelik göbek seçerek izin verilen yüzey basıncı (σc_izin) ve kesme emniyetini artırınız."
+            )
+            recommendations.add(
+                "3. Çift Kama Kullanımı: DIN 6885 uyarınca 120° veya 180° aralıkla çift kama kullanarak torku paylaştırınız (DIN 6892-1 uyarınca çift kamada toplam taşıma kapasitesi 1.5× alınır; kama başına düşen yük %50–75'e iner)."
+            )
+        }
+
         // Collect all failed checks explicitly
         if (!stdVerification.isFullyStandard) {
             failed.addAll(stdVerification.nonStandardReasons)
         }
-        if (hubLengthMm == null || hubLengthMm <= 0.0) {
+        if (sanitizedHubLengthMm == null || sanitizedHubLengthMm <= 0.0) {
             failed.add("Göbek uzunluğu (L_göbek) girilmediği için göbek sınır ve montaj kontrolü yapılamadı.")
         } else if (noSuitableStdLen) {
             val reqStr = lMinReq?.let { fmt2(it) } ?: "-"
-            failed.add("Göbek uzunluğu (${formatNum(hubLengthMm)} mm) içinde gereken L_min = $reqStr mm şartını sağlayan DIN 6885 standart uzunluğu bulunamadı.")
+            failed.add("Göbek uzunluğu (${formatNum(sanitizedHubLengthMm)} mm) içinde gereken L_min = $reqStr mm şartını sağlayan DIN 6885 standart uzunluğu bulunamadı.")
         } else if (exceedsHub) {
             val reqStr = lMinReq?.let { fmt2(it) } ?: "-"
-            failed.add("Gerekli kama uzunluğu (L_min = $reqStr mm) göbek uzunluğunu (${hubLengthMm.toInt()} mm) aşmaktadır.")
+            failed.add("Gerekli kama uzunluğu (L_min = $reqStr mm) göbek uzunluğunu (${sanitizedHubLengthMm.toInt()} mm) aşmaktadır.")
         }
         if (shearSafe == false && tauActual != null && tauPerm != null) {
             failed.add(
@@ -880,7 +973,7 @@ object KeywayCalculator {
         val status = when (safetyTier) {
             KeywaySafetyTier.UNSAFE_RED -> when {
                 exceedsHub || noSuitableStdLen ->
-                    "UYARI: Gerekli kama boyu (${lMinReq?.let { fmt2(it) } ?: "-"} mm) göbek uzunluğunu (${hubLengthMm?.let { formatNum(it) } ?: "-"} mm) aşıyor! Uygun standart kama boyu bulunamadı."
+                    "UYARI: Gerekli kama boyu (${lMinReq?.let { fmt2(it) } ?: "-"} mm) göbek uzunluğunu (${sanitizedHubLengthMm?.let { formatNum(it) } ?: "-"} mm) aşıyor! Uygun standart kama boyu bulunamadı."
                 shearSafe == false || crushSafe == false ->
                     "EMNİYETSİZ: Kesme (S_τ=${fmt2(shearSafety ?: 0.0)}) veya ezilme (S_c=${fmt2(crushSafety ?: 0.0)}) kabul kriterinin altında!"
                 !stdVerification.isFullyStandard ->
@@ -907,18 +1000,24 @@ object KeywayCalculator {
             if (!materialSourceNote.isNullOrBlank()) appendLine("   • Malzeme Kaynağı: $materialSourceNote")
             if (tNmm > 0.0 && tangentialForceN != null) {
                 appendLine("2. ÇALIŞMA KOŞULU, TORK & ÇEVRESEL KUVVET:")
-                appendLine("   • T_nom = ${formatNum(torqueNm ?: 0.0)} N·m | K_A = ${fmt2(kA)} (${operatingCondition.shortLabel})")
+                appendLine("   • T_nom = ${formatNum(sanitizedTorqueNm ?: 0.0)} N·m | K_A = ${fmt2(kA)} (${operatingCondition.shortLabel})")
                 appendLine("   • T_tasarım = T_nom × K_A = ${fmt2(effectiveDesignTorqueNm)} N·m = ${fmt0(tNmm)} N·mm")
                 appendLine("   • F_t = 2·T_tasarım / d = (2 × ${fmt0(tNmm)}) / ${formatNum(safeD)} = ${fmt1(tangentialForceN)} N")
             }
             if (tNmm > 0.0 && tauPerm != null && sigmaCPerm != null) {
                 appendLine("3. MİNİMUM KAMA BOYU FORMÜLLERİ (S_τ≥${fmt2(safeMinShearS)}, S_c≥${fmt2(safeMinCrushS)}):")
                 appendLine("   • Etkin kesme boyu: L_kesme,etkin = (2·T_tasarım·S_τ) / (d · b · τ_izin) = ${fmt2(lEffReqShear ?: 0.0)} mm" + if (endDeductMm > 0.0) " (+${fmt1(endDeductMm)} mm uç payı -> ${fmt2(lReqShear ?: 0.0)} mm)" else "")
-                appendLine("   • Etkin ezilme boyu: L_ezilme,etkin = (4·T_tasarım·S_c) / (d · h · σc_izin) = ${fmt2(lEffReqCrush ?: 0.0)} mm" + if (endDeductMm > 0.0) " (+${fmt1(endDeductMm)} mm uç payı -> ${fmt2(lReqCrush ?: 0.0)} mm)" else "")
+                appendLine("   • Etkin ezilme boyu (nominal): L_ezilme,etkin = (4·T_tasarım·S_c) / (d · h · σc_izin) = ${fmt2(lEffReqCrush ?: 0.0)} mm" + if (endDeductMm > 0.0) " (+${fmt1(endDeductMm)} mm uç payı -> ${fmt2(lReqCrush ?: 0.0)} mm)" else "")
+                if (lReqCrushShaft != null) {
+                    appendLine("   • Mil ezilme boyu (t₁=${fmt1(t1)}): L_mil = (2·T_tasarım·S_c) / (d · t₁ · p_mil,em) = ${fmt2(lEffReqCrushShaft ?: 0.0)} mm" + if (endDeductMm > 0.0) " (+${fmt1(endDeductMm)} mm uç payı -> ${fmt2(lReqCrushShaft)} mm)" else "")
+                }
+                if (lReqCrushHub != null) {
+                    appendLine("   • Göbek ezilme boyu (h-t₁=${fmt1(hubContactDepth)}): L_göbek = (2·T_tasarım·S_c) / (d · (h-t₁) · p_göbek,em) = ${fmt2(lEffReqCrushHub ?: 0.0)} mm" + if (endDeductMm > 0.0) " (+${fmt1(endDeductMm)} mm uç payı -> ${fmt2(lReqCrushHub)} mm)" else "")
+                }
                 appendLine("   • Kritik Min. Toplam Boy: L_min = ${fmt2(lMinReq ?: 0.0)} mm ($governingCriterion)")
             }
             if (chosenLength != null && effectiveContactLengthMm != null) {
-                val hubText = hubLengthMm?.let { "≤ L_göbek (${formatNum(it)} mm)" } ?: ""
+                val hubText = sanitizedHubLengthMm?.let { "≤ L_göbek (${formatNum(it)} mm)" } ?: ""
                 appendLine("4. DIN 6885 STANDART BOY & ETKİN TEMAS BOYU:")
                 appendLine("   • Seçilen Toplam Boy (L) = ${formatNum(chosenLength)} mm $hubText (${if (isStdLength) "DIN 6885" else "STANDART DIŞI"})")
                 appendLine("   • Efektif Taşıyıcı Boy (L_etkin) = ${fmt2(effectiveContactLengthMm)} mm" + if (endDeductMm > 0.0) " (L - ${fmt1(endDeductMm)} mm)" else " (tam boy)")
@@ -928,10 +1027,20 @@ object KeywayCalculator {
                 appendLine("5. GERİLME & EMNİYET KATSAYISI DOĞRULAMASI (DIN 6892-1 / Roloff-Matek):")
                 appendLine("   • Kesme Gerilmesi: τ = 2·T_tasarım / (d · b · L_etkin) = ${fmt2(tauActual)} MPa (τ_izin = ${fmt2(tauPerm)} MPa)")
                 appendLine("   • Kesme Emniyeti: S_τ = τ_izin / τ = ${fmt2(shearSafety ?: 0.0)} / Hedef: ${fmt2(safeMinShearS)} (${if (shearSafe == true) (if (shearMarginLow) "DÜŞÜK MARJ" else "UYGUN") else "YETERSİZ"})")
-                appendLine("   • Yüzey Basıncı: p = F_t / (h_temas · L_etkin) = 4·T_tasarım / (d · h · L_etkin) = ${fmt2(sigmaCActual)} MPa (p_em = ${fmt2(sigmaCPerm)} MPa)")
-                appendLine("   • Ezilme Emniyeti: S_c = p_em / p = ${fmt2(crushSafety ?: 0.0)} / Hedef: ${fmt2(safeMinCrushS)} (${if (crushSafe == true) (if (crushMarginLow) "DÜŞÜK MARJ" else "UYGUN") else "YETERSİZ"})")
+                appendLine("   • Nominal Yüzey Basıncı: p = 4·T_tasarım / (d · h · L_etkin) = ${fmt2(sigmaCActual)} MPa (p_em = ${fmt2(sigmaCPerm)} MPa)")
+                appendLine("   • Nominal Ezilme Emniyeti: S_c = p_em / p = ${fmt2(crushSafety ?: 0.0)} / Hedef: ${fmt2(safeMinCrushS)} (${if (crushSafe == true) (if (crushMarginLow) "DÜŞÜK MARJ" else "UYGUN") else "YETERSİZ"})")
+                if (pShaftActual != null && shaftSigmaCPerm != null) {
+                    appendLine("   • Mil Yüzey Basıncı: p_mil = F_t / (t₁ · L_etkin) = ${fmt2(pShaftActual)} MPa (p_mil,em = ${fmt2(shaftSigmaCPerm)} MPa, S_c,mil = ${fmt2(shaftCrushSafety ?: 0.0)})")
+                }
+                if (pHubActual != null && hubSigmaCPerm != null) {
+                    appendLine("   • Göbek Yüzey Basıncı: p_göbek = F_t / ((h-t₁) · L_etkin) = ${fmt2(pHubActual)} MPa (p_göbek,em = ${fmt2(hubSigmaCPerm)} MPa, S_c,göbek = ${fmt2(hubCrushSafety ?: 0.0)})")
+                }
             }
-            appendLine("6. GENEL SONUÇ: $safetyBadge")
+            if (recommendations.isNotEmpty()) {
+                appendLine("6. ALTERNATİF MÜHENDİSLİK ÖNERİLERİ:")
+                recommendations.forEach { appendLine("   • $it") }
+            }
+            appendLine("7. GENEL SONUÇ: $safetyBadge")
         }
 
         return KeywayCalculationResult(
@@ -947,9 +1056,9 @@ object KeywayCalculator {
             tolerancesText = displayTol,
             missingInputs = missing,
             isLengthFinalized = hasTorqueAndStresses && chosenLength != null,
-            torqueNm = torqueNm,
+            torqueNm = sanitizedTorqueNm,
             tangentialForceN = tangentialForceN,
-            hubLengthMm = hubLengthMm,
+            hubLengthMm = sanitizedHubLengthMm,
             allowableShearMpa = tauPerm,
             allowableCrushingMpa = sigmaCPerm,
             requiredLengthShearMm = lReqShear,
@@ -987,12 +1096,23 @@ object KeywayCalculator {
             safetyBasisNote = basisNote,
             operatingCondition = operatingCondition,
             applicationFactorKa = kA,
-            designTorqueNm = effectiveDesignTorqueNm.takeIf { torqueNm != null && torqueNm > 0.0 },
+            designTorqueNm = effectiveDesignTorqueNm.takeIf { sanitizedTorqueNm != null && sanitizedTorqueNm > 0.0 },
             effectiveContactLengthMm = effectiveContactLengthMm,
             contactHeightMm = h / 2.0,
             overallSafetyFactor = overallSafety,
             shaftMaterialNote = shaftMaterialNote,
-            hubMaterialNote = hubMaterialNote
+            hubMaterialNote = hubMaterialNote,
+            shaftCrushingStressMpa = pShaftActual,
+            hubCrushingStressMpa = pHubActual,
+            shaftCrushingSafetyFactor = shaftCrushSafety,
+            hubCrushingSafetyFactor = hubCrushSafety,
+            shaftAllowableCrushingMpa = shaftSigmaCPerm,
+            hubAllowableCrushingMpa = hubSigmaCPerm,
+            isShaftCrushingSafe = shaftCrushSafe,
+            isHubCrushingSafe = hubCrushSafe,
+            requiredLengthCrushingShaftMm = lReqCrushShaft,
+            requiredLengthCrushingHubMm = lReqCrushHub,
+            alternativeRecommendations = recommendations
         )
     }
 

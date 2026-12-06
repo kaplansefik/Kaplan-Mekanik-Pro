@@ -82,4 +82,7 @@ interface SealCatalogDao {
 
     @Update
     suspend fun updateAll(seals: List<SealCatalogEntity>)
+
+    @Query("DELETE FROM seal_catalog WHERE id IN (:ids)")
+    suspend fun deleteByIds(ids: List<Long>)
 }

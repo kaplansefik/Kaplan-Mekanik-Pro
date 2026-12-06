@@ -169,13 +169,18 @@ class AllToolsScreenTest {
         composeRule.onNodeWithTag("all_tools_search_input").assertIsDisplayed()
         composeRule.onNodeWithTag("btn_all_tools_advanced_filter").assertIsDisplayed()
 
+        composeRule.onNodeWithTag("all_tools_category_dropdown_selector").performClick()
+        composeRule.waitForIdle()
         val expectedCategories = listOf(
             "all", "mechanical", "electrical", "fluid", "automation",
             "manufacturing", "maintenance", "civil", "shared", "favorites"
         )
         expectedCategories.forEach { catId ->
-            composeRule.onNodeWithTag("all_tools_cat_$catId").assertIsDisplayed()
+            composeRule.onNodeWithTag("dropdown_cat_$catId").assertIsDisplayed()
         }
+        // Dismiss dropdown
+        composeRule.onNodeWithTag("all_tools_category_dropdown_selector").performClick()
+        composeRule.waitForIdle()
 
         // 4. Verify all 8 Popular Tools render & navigate cleanly
         val listNode = composeRule.onNodeWithTag("all_tools_lazy_column")
@@ -197,20 +202,26 @@ class AllToolsScreenTest {
         listNode.performScrollToNode(hasTestTag("all_tools_card_assistant"))
         composeRule.onNodeWithTag("all_tools_card_assistant").assertIsDisplayed()
 
-        // 6. Scroll back to category grid & test category filtering (Electrical + Favorites)
+        // 6. Scroll back to category dropdown & test category filtering (Electrical + Favorites)
         listNode.performScrollToNode(hasTestTag("all_tools_category_grid"))
-        composeRule.onNodeWithTag("all_tools_cat_electrical").performClick()
+        composeRule.onNodeWithTag("all_tools_category_dropdown_selector").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("dropdown_cat_electrical").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("all_tools_card_elec_fundamentals").assertIsDisplayed()
         composeRule.onNodeWithTag("all_tools_card_pump").assertDoesNotExist()
 
-        composeRule.onNodeWithTag("all_tools_cat_favorites").performClick()
+        composeRule.onNodeWithTag("all_tools_category_dropdown_selector").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("dropdown_cat_favorites").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("all_tools_card_gear").assertIsDisplayed()
         composeRule.onNodeWithTag("all_tools_card_elec_fundamentals").assertDoesNotExist()
 
         // 7. Reset to Tümü and verify search + clear
-        composeRule.onNodeWithTag("all_tools_cat_all").performClick()
+        composeRule.onNodeWithTag("all_tools_category_dropdown_selector").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("dropdown_cat_all").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("all_tools_search_input").performTextInput("kama")
         composeRule.waitForIdle()
@@ -275,7 +286,7 @@ class AllToolsScreenTest {
             listNode.performScrollToNode(hasTestTag("all_tools_top_header"))
             composeRule.waitForIdle()
             val rootBounds = composeRule.onNodeWithTag("all_tools_viewport_root").getBoundsInRoot()
-            listOf("all_tools_search_input", "btn_all_tools_advanced_filter", "all_tools_cat_all").forEach { tag ->
+            listOf("all_tools_search_input", "btn_all_tools_advanced_filter", "all_tools_category_dropdown_selector").forEach { tag ->
                 val bounds = composeRule.onNodeWithTag(tag).getBoundsInRoot()
                 assertTrue("$tag overflows left at viewport $idx", bounds.left >= rootBounds.left - 1.dp)
                 assertTrue("$tag overflows right at viewport $idx", bounds.right <= rootBounds.right + 1.dp)

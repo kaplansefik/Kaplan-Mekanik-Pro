@@ -5,6 +5,8 @@ import android.util.Log
 import com.example.BuildConfig
 import com.example.domain.ai.KaplanAiCalculationBridge
 import com.example.domain.ai.VerifiedEngineCalculationBundle
+import com.example.domain.ai.provider.AiRouterService
+import com.example.domain.ai.provider.AiSecretsConfig
 import com.example.domain.platform.EngineeringDiscipline
 import com.example.domain.platform.KaplanAiDisciplineContext
 import com.google.firebase.Firebase
@@ -230,6 +232,8 @@ class FirebasePartVisionGateway(
     private val connectivityChecker: NetworkConnectivityChecker
 ) : MechanicalVisionGateway {
 
+    val aiRouter = AiRouterService(connectivityChecker)
+
     companion object {
         private const val TAG = "KaplanVisionAI"
         private const val MODEL_NAME = "gemini-3.8-flash"
@@ -353,6 +357,19 @@ class FirebasePartVisionGateway(
         userNotes: String,
         dimensionHint: PartDimensionsInput?
     ): Result<PartVisualAnalysisResult> {
+        return aiRouter.analyzePartImages(
+            images = images,
+            userNotes = userNotes,
+            dimensionHint = dimensionHint,
+            firebaseFallback = { performFirebaseVisionAnalysis(images, userNotes, dimensionHint) }
+        )
+    }
+
+    private suspend fun performFirebaseVisionAnalysis(
+        images: List<Bitmap>,
+        userNotes: String,
+        dimensionHint: PartDimensionsInput?
+    ): Result<PartVisualAnalysisResult> {
         if (images.isEmpty()) {
             return Result.failure(PartVisionException("Analiz için en az bir fotoğraf yüklemelisiniz."))
         }
@@ -445,6 +462,40 @@ class FirebasePartVisionGateway(
     )
 
     override suspend fun askDisciplineQuestion(
+        question: String,
+        discipline: EngineeringDiscipline,
+        isAutoDetected: Boolean,
+        activeAnalysis: PartVisualAnalysisResult?,
+        catalogSummary: String?,
+        activeDocumentSummary: String?,
+        verifiedEngineBundle: VerifiedEngineCalculationBundle?,
+        chatHistory: List<AiChatTurn>
+    ): Result<String> {
+        return aiRouter.askDisciplineQuestion(
+            question = question,
+            discipline = discipline,
+            isAutoDetected = isAutoDetected,
+            activeAnalysis = activeAnalysis,
+            catalogSummary = catalogSummary,
+            activeDocumentSummary = activeDocumentSummary,
+            verifiedEngineBundle = verifiedEngineBundle,
+            chatHistory = chatHistory,
+            firebaseFallback = {
+                performFirebaseDisciplineChat(
+                    question = question,
+                    discipline = discipline,
+                    isAutoDetected = isAutoDetected,
+                    activeAnalysis = activeAnalysis,
+                    catalogSummary = catalogSummary,
+                    activeDocumentSummary = activeDocumentSummary,
+                    verifiedEngineBundle = verifiedEngineBundle,
+                    chatHistory = chatHistory
+                )
+            }
+        )
+    }
+
+    private suspend fun performFirebaseDisciplineChat(
         question: String,
         discipline: EngineeringDiscipline,
         isAutoDetected: Boolean,

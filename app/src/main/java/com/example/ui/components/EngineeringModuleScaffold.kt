@@ -58,6 +58,7 @@ import com.example.ui.theme.KaplanDashboardCard
 import com.example.ui.theme.KaplanDashboardCardBorder
 import com.example.ui.theme.KaplanDashboardSubtitle
 import com.example.ui.theme.KaplanErrorRed
+import com.example.ui.theme.KaplanMetallicSilver
 import com.example.ui.theme.KaplanSuccessGreen
 import com.example.ui.theme.KaplanWarningAmber
 
@@ -151,7 +152,7 @@ fun ActivePlatformModuleCard(
     onOpen: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val accent = descriptor.discipline.accentColor
+    val accent = KaplanDashboardAccentPrimary
     val accessColor = when (accessBadge) {
         "ASKIDA" -> KaplanErrorRed
         "BAKIMDA" -> KaplanWarningAmber
@@ -230,7 +231,7 @@ fun ActivePlatformModuleCard(
                         )
                         PlatformStatusPill(
                             text = standardLabel,
-                            color = accent
+                            color = KaplanMetallicSilver
                         )
                     }
                 }
@@ -438,7 +439,7 @@ fun DisciplineFreeBannerCard(
     modifier: Modifier = Modifier
 ) {
     KaplanMetallicCard(
-        accentColor = discipline.accentColor,
+        accentColor = KaplanDashboardAccentPrimary,
         modifier = modifier
             .fillMaxWidth()
             .testTag("discipline_hub_banner_${discipline.id}")
@@ -470,7 +471,7 @@ fun DisciplineFreeBannerCard(
                 }
                 PlatformStatusPill(
                     text = "${discipline.targetPhase.code} • ÜCRETSİZ",
-                    color = discipline.accentColor
+                    color = KaplanDashboardAccentPrimary
                 )
             }
             Spacer(modifier = Modifier.height(6.dp))

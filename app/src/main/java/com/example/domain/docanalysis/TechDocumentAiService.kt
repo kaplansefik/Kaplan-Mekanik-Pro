@@ -2,6 +2,8 @@ package com.example.domain.docanalysis
 
 import android.util.Log
 import com.example.BuildConfig
+import com.example.domain.ai.provider.AiSecretsConfig
+import com.example.domain.ai.provider.GeminiDirectApiClient
 import com.example.domain.recognition.NetworkConnectivityChecker
 import com.google.firebase.Firebase
 import com.google.firebase.ai.ai
@@ -11,9 +13,11 @@ import com.google.firebase.ai.type.generationConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withTimeout
+import okhttp3.OkHttpClient
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
+import java.util.concurrent.TimeUnit
 
 class TechDocException(
     override val message: String,
@@ -277,6 +281,16 @@ class FirebaseTechDocumentVisionGateway(
     private val connectivityChecker: NetworkConnectivityChecker
 ) : TechDocumentVisionGateway {
 
+    private val geminiDirectClient by lazy {
+        GeminiDirectApiClient(
+            OkHttpClient.Builder()
+                .connectTimeout(30, TimeUnit.SECONDS)
+                .readTimeout(DOC_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+                .writeTimeout(DOC_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+                .build()
+        )
+    }
+
     companion object {
         private const val TAG = "KaplanDocVisionAI"
         private const val MODEL_NAME = "gemini-3.8-flash"
@@ -455,6 +469,30 @@ class FirebaseTechDocumentVisionGateway(
                 }
             }
 
+            // 1. Direct Gemini API if configured
+            if (AiSecretsConfig.isGeminiKeyConfigured) {
+                try {
+                    val pageBitmaps = document.pages.mapNotNull { it.bitmap }
+                    if (pageBitmaps.isNotEmpty()) {
+                        val directResult = geminiDirectClient.analyzeImages(
+                            images = pageBitmaps,
+                            prompt = prompt,
+                            systemPrompt = "Sen KAPLAN MEKANİK PRO uygulamasının Çok Disiplinli Teknik Belge, Şema, GD&T ve Katalog Analiz uzmanısın. Yalnızca belirtilen JSON formatında yanıt ver.",
+                            responseJsonSchema = null
+                        )
+                        if (directResult.isSuccess) {
+                            val rawDirectJson = directResult.getOrNull().orEmpty()
+                            if (rawDirectJson.isNotBlank()) {
+                                return Result.success(TechDocumentJsonParser.parseStructuredResponse(rawDirectJson, document))
+                            }
+                        }
+                    }
+                } catch (e: Exception) {
+                    if (BuildConfig.DEBUG) Log.w(TAG, "Direct Gemini document analysis failed, falling back to Firebase AI", e)
+                }
+            }
+
+            // 2. Firebase AI Logic fallback
             val reqContent = content {
                 document.pages.forEach { page ->
                     page.bitmap?.let { bmp -> image(bmp) }

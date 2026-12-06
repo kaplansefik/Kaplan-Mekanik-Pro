@@ -160,12 +160,12 @@ fun GdtScreen(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Color(0xFF0B0D11)),
+                .background(Color(0xFF0B0C0F)),
             contentAlignment = Alignment.TopCenter
         ) {
             ScrollableTabRow(
                 selectedTabIndex = selectedCategoryIndex,
-                containerColor = Color(0xFF0B0D11),
+                containerColor = Color(0xFF0B0C0F),
                 contentColor = Color.White,
                 edgePadding = layoutInfo.horizontalPadding,
                 indicator = { tabPositions ->

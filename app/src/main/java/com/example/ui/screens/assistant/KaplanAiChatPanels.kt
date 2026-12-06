@@ -897,13 +897,21 @@ fun AiServiceCapacityDialog(
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.SemiBold
                     )
+                    val activeProviderText = when {
+                        com.example.domain.ai.provider.AiSecretsConfig.isGeminiKeyConfigured ->
+                            "Google Gemini API (Özel Anahtar: ${com.example.domain.ai.provider.AiSecretsConfig.maskApiKey(com.example.domain.ai.provider.AiSecretsConfig.getGeminiApiKey())})"
+                        com.example.domain.ai.provider.AiSecretsConfig.isGroqKeyConfigured ->
+                            "Groq Cloud API (Özel Anahtar: ${com.example.domain.ai.provider.AiSecretsConfig.maskApiKey(com.example.domain.ai.provider.AiSecretsConfig.getGroqApiKey())})"
+                        else ->
+                            "${aiCapacityConfig.providerName} (gemini-3.8-flash) • Firebase AI Logic"
+                    }
                     Text(
-                        text = "• Sağlayıcı & Model: ${aiCapacityConfig.providerName} (gemini-3.8-flash)",
+                        text = "• Sağlayıcı & Model: $activeProviderText",
                         color = Color.White,
                         fontSize = 11.5.sp
                     )
                     Text(
-                        text = "• Güvenlik: Sunucu taraflı Firebase AI Logic + App Check doğrulaması aktiftir; APK içinde gömülü API anahtarı bulunmaz.",
+                        text = "• Güvenlik: Secrets Gradle Plugin + BuildConfig ortam değişkeni güvenliği aktiftir; APK kaynak kodunda sabit anahtar bulunmaz.",
                         color = Color(0xFFD4D8DF),
                         fontSize = 11.5.sp
                     )

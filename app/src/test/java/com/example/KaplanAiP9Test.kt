@@ -26,6 +26,8 @@ import com.example.data.repository.CalculationRepository
 import com.example.data.repository.FavoriteRepository
 import com.example.data.repository.NoteRepository
 import com.example.data.repository.SealCatalogRepository
+import com.example.domain.ai.provider.AiSecretsConfig
+import com.example.domain.ai.provider.AiRouterService
 import com.example.domain.ai.KaplanAiCalculationBridge
 import com.example.domain.ai.KaplanAiDisciplineDetector
 import com.example.domain.ai.KaplanAiReportBuilder
@@ -802,5 +804,52 @@ class KaplanAiP9Test {
         assertNull(vm.uiState.value.chatError)
         assertNull(vm.uiState.value.lastFailedChatQuestion)
         assertTrue(vm.uiState.value.chatMessages.last().text.contains("Kurtarılan AI yanıtı"))
+    }
+
+    @org.junit.Test
+    fun testAiSecretsConfigMaskingAndValidation() {
+        assertEquals("Tanımlanmamış", AiSecretsConfig.maskApiKey(null))
+        assertEquals("Tanımlanmamış", AiSecretsConfig.maskApiKey(""))
+        assertEquals("Tanımlanmamış", AiSecretsConfig.maskApiKey("DEFAULT_GEMINI_API_KEY"))
+
+        val masked = AiSecretsConfig.maskApiKey("AIzaSyD1234567890abcdef")
+        assertTrue(masked.startsWith("AIza"))
+        assertTrue(masked.endsWith("cdef"))
+        assertTrue(masked.contains("••••••••"))
+
+        assertFalse(AiSecretsConfig.isKeyValid(""))
+        assertFalse(AiSecretsConfig.isKeyValid("DEFAULT_GEMINI_API_KEY"))
+        assertFalse(AiSecretsConfig.isKeyValid("your_api_key_here"))
+        assertTrue(AiSecretsConfig.isKeyValid("AIzaSyD-valid-key-example"))
+
+        val audit = AiSecretsConfig.getSecurityAuditReport()
+        assertTrue(audit.sourceCodeHardcodedKeysRiskFree)
+        assertNotNull(audit.securityNotice)
+        assertNotNull(audit.recommendation)
+    }
+
+    @org.junit.Test
+    fun testAiRouterServiceOfflineHandbookFallback() = runBlocking {
+        val fakeConnectivity = object : NetworkConnectivityChecker {
+            override fun isConnected(): Boolean = false
+        }
+        val router = AiRouterService(fakeConnectivity)
+
+        // Offline mode should match known formulas from the internal engineering handbook
+        val toleranceResult = router.askDisciplineQuestion(
+            question = "H7/g6 tolerans nedir?",
+            discipline = EngineeringDiscipline.MECHANICAL,
+            isAutoDetected = false
+        )
+        assertTrue(toleranceResult.isSuccess)
+        assertTrue(toleranceResult.getOrNull()!!.contains("ISO 286"))
+
+        val vonMisesResult = router.askDisciplineQuestion(
+            question = "Von Mises eşdeğer gerilme formülü",
+            discipline = EngineeringDiscipline.MECHANICAL,
+            isAutoDetected = false
+        )
+        assertTrue(vonMisesResult.isSuccess)
+        assertTrue(vonMisesResult.getOrNull()!!.contains("σ_eş"))
     }
 }

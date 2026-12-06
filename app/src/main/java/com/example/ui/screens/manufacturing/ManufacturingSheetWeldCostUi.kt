@@ -241,7 +241,7 @@ private fun SheetBendProfileDiagramCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(130.dp)
-                    .background(Color(0xFF0B0D11), RoundedCornerShape(8.dp))
+                    .background(Color(0xFF0B0C0F), RoundedCornerShape(8.dp))
             ) {
                 Canvas(modifier = Modifier.matchParentSize()) {
                     val w = size.width

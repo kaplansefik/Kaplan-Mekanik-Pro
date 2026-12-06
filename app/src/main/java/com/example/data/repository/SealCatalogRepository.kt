@@ -31,26 +31,72 @@ class SealCatalogRepository(
     /**
      * Controlled catalog synchronization:
      * - Serialized via Mutex so concurrent callers never double-seed the catalog.
-     * - Inserts missing verified manufacturer entries without deleting user favorites.
+     * - Validates seed records and removes any duplicate (manufacturer, code) or malformed rows
+     *   in Room without deleting user favorites.
      * - Updates existing entries only when their catalogRevision is lower than seed revision,
      *   preserving the user's `isFavorite` flag.
      */
     suspend fun syncVerifiedCatalog() = syncMutex.withLock {
+        val validSeeds = com.example.domain.calculations.SealSearchEngine
+            .validateAndDeduplicateCatalog(SealCatalogSeedData.verifiedSeals)
+            .validUniqueSeals
+
         val existing = dao.getAllSealsSnapshot()
         if (existing.isEmpty()) {
-            dao.insertAll(SealCatalogSeedData.verifiedSeals)
+            if (validSeeds.isNotEmpty()) {
+                dao.insertAll(validSeeds)
+            }
             return@withLock
         }
 
-        val existingByKey = existing.associateBy {
-            "${it.manufacturer.uppercase()}|${it.code.uppercase()}"
+        // Remove duplicate or malformed stored records while preserving any favorite flag
+        val malformedIds = mutableListOf<Long>()
+        val duplicateIdsToDelete = mutableListOf<Long>()
+        val existingByKey = linkedMapOf<String, SealCatalogEntity>()
+        val favoriteRestoreTargets = mutableListOf<SealCatalogEntity>()
+
+        for (row in existing) {
+            if (!com.example.domain.calculations.SealSearchEngine.isValidCatalogRecord(row)) {
+                if (row.id != 0L) malformedIds.add(row.id)
+                continue
+            }
+            val key = com.example.domain.calculations.SealSearchEngine.catalogKey(row)
+            val kept = existingByKey[key]
+            if (kept == null) {
+                existingByKey[key] = row
+            } else {
+                // Keep the higher revision (or earlier id), preserve favorite flag
+                val keepNew = row.catalogRevision > kept.catalogRevision
+                val mergedFav = kept.isFavorite || row.isFavorite
+                if (keepNew) {
+                    if (kept.id != 0L) duplicateIdsToDelete.add(kept.id)
+                    val updated = if (mergedFav && !row.isFavorite) row.copy(isFavorite = true) else row
+                    existingByKey[key] = updated
+                    if (mergedFav && !row.isFavorite) favoriteRestoreTargets.add(updated)
+                } else {
+                    if (row.id != 0L) duplicateIdsToDelete.add(row.id)
+                    if (mergedFav && !kept.isFavorite) {
+                        val updated = kept.copy(isFavorite = true)
+                        existingByKey[key] = updated
+                        favoriteRestoreTargets.add(updated)
+                    }
+                }
+            }
+        }
+
+        val idsToDelete = (malformedIds + duplicateIdsToDelete).distinct()
+        if (idsToDelete.isNotEmpty()) {
+            dao.deleteByIds(idsToDelete)
+        }
+        if (favoriteRestoreTargets.isNotEmpty()) {
+            dao.updateAll(favoriteRestoreTargets)
         }
 
         val toInsert = mutableListOf<SealCatalogEntity>()
         val toUpdate = mutableListOf<SealCatalogEntity>()
 
-        for (seed in SealCatalogSeedData.verifiedSeals) {
-            val key = "${seed.manufacturer.uppercase()}|${seed.code.uppercase()}"
+        for (seed in validSeeds) {
+            val key = com.example.domain.calculations.SealSearchEngine.catalogKey(seed)
             val current = existingByKey[key]
             if (current == null) {
                 toInsert.add(seed)
@@ -65,6 +111,11 @@ class SealCatalogRepository(
         if (toUpdate.isNotEmpty()) {
             dao.updateAll(toUpdate)
         }
+    }
+
+    suspend fun auditCatalogIntegrity(): com.example.domain.calculations.SealCatalogIntegrityReport {
+        val snapshot = dao.getAllSealsSnapshot()
+        return com.example.domain.calculations.SealSearchEngine.validateAndDeduplicateCatalog(snapshot)
     }
 
     val allSeals: Flow<List<SealCatalogEntity>> = dao.getAllSeals()

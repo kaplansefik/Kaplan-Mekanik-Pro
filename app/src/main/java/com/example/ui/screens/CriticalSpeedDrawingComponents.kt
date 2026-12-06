@@ -1329,7 +1329,7 @@ private fun SectionEditDialog(
                                 )
                             }
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = KaplanOrangePrimary, contentColor = Color(0xFF080B10)),
+                        colors = ButtonDefaults.buttonColors(containerColor = KaplanOrangePrimary, contentColor = Color(0xFF060709)),
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("dialog_btn_confirm_section")
                     ) {
                         Text("Kaydet", fontWeight = FontWeight.ExtraBold)

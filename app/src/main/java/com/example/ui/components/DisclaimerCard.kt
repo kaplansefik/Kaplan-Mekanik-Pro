@@ -21,6 +21,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.theme.KaplanDashboardSubtitle
 
 @Composable
 fun DisclaimerCard(
@@ -47,7 +48,7 @@ fun DisclaimerCard(
             Text(
                 text = "KAPLAN MEKANİK PRO mühendislik hesaplamaları ön tasarım, kontrol ve referans amaçlıdır. Nihai imalat ve emniyet onayının yerini almaz.",
                 style = MaterialTheme.typography.bodySmall.copy(
-                    color = Color(0xFFA7B5C8),
+                    color = KaplanDashboardSubtitle,
                     fontSize = 11.sp,
                     lineHeight = 15.sp
                 )

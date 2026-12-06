@@ -798,7 +798,7 @@ fun AssistantScreen(
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.Send,
                             contentDescription = "Gönder",
-                            tint = Color(0xFF080B10),
+                            tint = Color(0xFF060709),
                             modifier = Modifier.size(20.dp)
                         )
                     }

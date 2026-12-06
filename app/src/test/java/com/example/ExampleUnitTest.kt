@@ -31,10 +31,12 @@ class ExampleUnitTest {
     @Test
     fun testIso286Tolerance_ZeroOrNegativeDiameterSafety() {
         val resZero = ToleranceCalculator.calculateFit(0.0, "H7", "g6")
-        assertTrue("Zero diameter handled safely without crash", resZero.nominalDiameter >= 1.0)
+        assertTrue("Zero diameter should fail validation cleanly without crash", !resZero.isValid)
+        assertTrue("Zero diameter should emit validation error", resZero.validationErrors.isNotEmpty())
 
         val resNeg = ToleranceCalculator.calculateFit(-20.0, "H7", "h6")
-        assertTrue("Negative diameter handled safely", resNeg.nominalDiameter >= 1.0)
+        assertTrue("Negative diameter should fail validation cleanly without crash", !resNeg.isValid)
+        assertTrue("Negative diameter should emit validation error", resNeg.validationErrors.isNotEmpty())
     }
 
     @Test
@@ -1042,5 +1044,140 @@ class ExampleUnitTest {
         assertEquals(true, tinyHub.noSuitableStandardLength)
         assertEquals(null, tinyHub.recommendedStandardLengthMm)
         assertEquals(com.example.domain.calculations.KeywaySafetyTier.UNSAFE_RED, tinyHub.safetyTier)
+    }
+
+    @Test
+    fun testGearStrengthEngine_MaterialIntegrationAndSafetyFactors() {
+        val result = com.example.domain.calculations.GearCalculator.calculateSpurGear(
+            module = 2.5,
+            z1 = 24,
+            z2 = 72,
+            inputRpm = 1450.0,
+            inputPowerKw = 7.5,
+            materialName = "C45 (1.0503)"
+        )
+        assertEquals("C45 (1.0503)", result.materialName)
+        assertEquals(220.0, result.allowableBendingStressMpa, 0.001)
+        assertEquals(550.0, result.allowableContactStressMpa, 0.001)
+        assertTrue(result.bendingSafetyFactorNf > 0.0)
+        assertTrue(result.contactSafetyFactorNh > 0.0)
+        assertTrue(result.evaluationMethod.contains("Ön Değerlendirme", ignoreCase = true))
+        assertNotNull(result.formulaSteps)
+
+        val helicalResult = com.example.domain.calculations.GearCalculator.calculateHelicalGear(
+            normalModule = 2.0,
+            z1 = 25,
+            z2 = 75,
+            helixAngleDeg = 15.0,
+            inputRpm = 1450.0,
+            inputPowerKw = 11.0,
+            materialName = "16MnCr5 (1.7131)"
+        )
+        assertEquals("16MnCr5 (1.7131)", helicalResult.materialName)
+        assertEquals(350.0, helicalResult.allowableBendingStressMpa, 0.001)
+        assertEquals(1100.0, helicalResult.allowableContactStressMpa, 0.001)
+    }
+
+    @Test
+    fun testGearInputValidation_EdgeCases() {
+        val z1 = 4.coerceAtLeast(6)
+        assertEquals(6, z1)
+
+        val unknownMat = com.example.domain.calculations.GearCalculator.calculateSpurGear(
+            module = 3.0,
+            z1 = 20,
+            z2 = 60,
+            inputRpm = 1000.0,
+            inputPowerKw = 5.0,
+            materialName = "Bilinmeyen Alaşım"
+        )
+        assertNotNull(unknownMat.materialWarning)
+    }
+
+    @Test
+    fun testGearModule_P03_ComprehensiveValidationAndStressEngine() {
+        // 1. Düz dişli temel hesaplama (Spur gear basic)
+        val spur = com.example.domain.calculations.GearCalculator.calculateSpurGear(
+            module = 3.0,
+            z1 = 20,
+            z2 = 60,
+            inputRpm = 1450.0,
+            inputPowerKw = 7.5,
+            materialName = "C45 (1.0503)"
+        )
+        org.junit.Assert.assertEquals(60.0, spur.pitchDiameter1Mm, 0.01)
+        org.junit.Assert.assertEquals(180.0, spur.pitchDiameter2Mm, 0.01)
+        org.junit.Assert.assertEquals(120.0, spur.centerDistanceMm, 0.01)
+        org.junit.Assert.assertEquals(3.0, spur.gearRatio, 0.01)
+        org.junit.Assert.assertEquals(483.33, spur.outputRpm, 0.1)
+        org.junit.Assert.assertEquals(220.0, spur.allowableBendingStressMpa, 0.01)
+        org.junit.Assert.assertTrue(spur.bendingSafetyFactorNf > 0.0 && !spur.bendingSafetyFactorNf.isNaN())
+        org.junit.Assert.assertTrue(spur.contactSafetyFactorNh > 0.0 && !spur.contactSafetyFactorNh.isNaN())
+
+        // 2. Helisel dişli temel hesaplama (Helical gear basic)
+        val helical = com.example.domain.calculations.GearCalculator.calculateHelicalGear(
+            normalModule = 2.5,
+            z1 = 24,
+            z2 = 72,
+            helixAngleDeg = 15.0,
+            inputRpm = 1450.0,
+            inputPowerKw = 15.0,
+            materialName = "42CrMo4 (1.7225)"
+        )
+        org.junit.Assert.assertTrue(helical.transverseModuleMm > 2.5) // mt = mn / cos(15) > 2.5
+        org.junit.Assert.assertTrue(helical.axialForceFaN > 0.0)
+        org.junit.Assert.assertEquals(380.0, helical.allowableBendingStressMpa, 0.01)
+        org.junit.Assert.assertEquals(950.0, helical.allowableContactStressMpa, 0.01)
+
+        // 3. Farklı modül değerleri (Small m=1.0 and Large m=10.0)
+        val smallM = com.example.domain.calculations.GearCalculator.calculateSpurGear(1.0, 30, 90, 1500.0, 1.0)
+        val largeM = com.example.domain.calculations.GearCalculator.calculateSpurGear(10.0, 18, 54, 300.0, 45.0)
+        org.junit.Assert.assertEquals(30.0, smallM.pitchDiameter1Mm, 0.01)
+        org.junit.Assert.assertEquals(180.0, largeM.pitchDiameter1Mm, 0.01)
+
+        // 4. Farklı diş sayıları ve alttan kesilme kontrolü (Undercut check)
+        val lowZ = com.example.domain.calculations.GearCalculator.calculateSpurGear(2.0, 12, 36, 1000.0, 2.0)
+        org.junit.Assert.assertTrue("Z=12 should flag undercut risk for 20 deg pressure angle", lowZ.hasUndercutRisk)
+        val safeZ = com.example.domain.calculations.GearCalculator.calculateSpurGear(2.0, 25, 50, 1000.0, 2.0)
+        org.junit.Assert.assertFalse(safeZ.hasUndercutRisk)
+
+        // 5. C45 Malzeme Seçimi ve Güvenlik Katsayıları
+        val c45Spur = com.example.domain.calculations.GearCalculator.calculateSpurGear(2.5, 24, 48, 1450.0, 5.5, materialName = "C45 (1.0503)")
+        org.junit.Assert.assertEquals("C45 (1.0503)", c45Spur.materialName)
+        org.junit.Assert.assertEquals(220.0, c45Spur.allowableBendingStressMpa, 0.01)
+
+        // 6. Geçersiz malzeme verisi uyarısı
+        val unverifiedMat = com.example.domain.calculations.GearCalculator.calculateSpurGear(2.5, 24, 48, 1450.0, 5.5, materialName = "Özel Titanyum Alaşım")
+        org.junit.Assert.assertNotNull(unverifiedMat.materialWarning)
+
+        // 7. Sıfır ve negatif girişler (Guarded clamping)
+        val clampedResult = com.example.domain.calculations.GearCalculator.calculateSpurGear(
+            module = -2.0,
+            z1 = -5,
+            z2 = 0,
+            inputRpm = -100.0,
+            inputPowerKw = -10.0
+        )
+        org.junit.Assert.assertTrue(clampedResult.moduleMm >= 0.1)
+        org.junit.Assert.assertTrue(clampedResult.z1 >= 6)
+        org.junit.Assert.assertTrue(clampedResult.z2 >= 6)
+        org.junit.Assert.assertTrue(clampedResult.inputRpm >= 1.0)
+        org.junit.Assert.assertTrue(clampedResult.inputPowerKw >= 0.01)
+
+        // 8. Çok yüksek devir (High RPM n=10000)
+        val highRpm = com.example.domain.calculations.GearCalculator.calculateSpurGear(1.5, 20, 40, 10000.0, 20.0)
+        org.junit.Assert.assertTrue(highRpm.pitchVelocityMPerSec > 10.0)
+        org.junit.Assert.assertFalse(highRpm.estimatedBendingStressMpa.isNaN())
+
+        // 9. Çok yüksek tork ve güç (P=500 kW)
+        val highPower = com.example.domain.calculations.GearCalculator.calculateSpurGear(12.0, 25, 75, 100.0, 500.0, faceWidthMm = 150.0)
+        org.junit.Assert.assertTrue(highPower.tangentialForceN > 10000.0)
+        org.junit.Assert.assertFalse(highPower.bendingSafetyFactorNf.isInfinite())
+
+        // 10. NaN ve Sonsuz değer güvenliği
+        org.junit.Assert.assertFalse(highPower.estimatedBendingStressMpa.isNaN())
+        org.junit.Assert.assertFalse(highPower.estimatedContactStressMpa.isNaN())
+        org.junit.Assert.assertFalse(highPower.bendingSafetyFactorNf.isNaN())
+        org.junit.Assert.assertFalse(highPower.contactSafetyFactorNh.isNaN())
     }
 }

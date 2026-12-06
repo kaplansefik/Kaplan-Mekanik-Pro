@@ -267,7 +267,8 @@ fun ToleranceClassDropdownCard(
     optionTagPrefix: String,
     descriptionTestTag: String,
     onOptionSelected: (ToleranceClassOption) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isCalculationValid: Boolean = true
 ) {
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -457,26 +458,35 @@ fun ToleranceClassDropdownCard(
                         thickness = 0.5.dp
                     )
 
-                    Text(
-                        text = "Nominal çap: ${formatDiameterMm(nominalDiameter)} mm",
-                        color = Color.White,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 12.sp
-                    )
-                    Text(
-                        text = "Gerçek sapmalar (ISO 286): Üst sapma $upperSymbol = ${formatMicronSigned(upperDeviationMicrons)}, " +
-                            "Alt sapma $lowerSymbol = ${formatMicronSigned(lowerDeviationMicrons)} " +
-                            "(IT${selectedOption.itGradeNumber} = ${formatMicronValue(itWidthMicrons)})",
-                        color = accentColor,
-                        fontWeight = FontWeight.Medium,
-                        fontSize = 12.sp,
-                        lineHeight = 17.sp
-                    )
-                    Text(
-                        text = "Limit ölçüler: ${String.format(Locale.US, "%.3f", minLimitMm)} ... ${String.format(Locale.US, "%.3f", maxLimitMm)} mm",
-                        color = KaplanMetallicGray,
-                        fontSize = 11.5.sp
-                    )
+                    if (isCalculationValid) {
+                        Text(
+                            text = "Nominal çap: ${formatDiameterMm(nominalDiameter)} mm",
+                            color = Color.White,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 12.sp
+                        )
+                        Text(
+                            text = "Gerçek sapmalar (ISO 286): Üst sapma $upperSymbol = ${formatMicronSigned(upperDeviationMicrons)}, " +
+                                "Alt sapma $lowerSymbol = ${formatMicronSigned(lowerDeviationMicrons)} " +
+                                "(IT${selectedOption.itGradeNumber} = ${formatMicronValue(itWidthMicrons)})",
+                            color = accentColor,
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 12.sp,
+                            lineHeight = 17.sp
+                        )
+                        Text(
+                            text = "Limit ölçüler: ${String.format(Locale.US, "%.4f", minLimitMm)} ... ${String.format(Locale.US, "%.4f", maxLimitMm)} mm",
+                            color = KaplanMetallicGray,
+                            fontSize = 11.5.sp
+                        )
+                    } else {
+                        Text(
+                            text = "Geçersiz nominal çap: 0 < Ø ≤ 500 mm aralığında geçerli bir değer girin.",
+                            color = Color(0xFFFCA5A5),
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 11.5.sp
+                        )
+                    }
                 }
             }
         }

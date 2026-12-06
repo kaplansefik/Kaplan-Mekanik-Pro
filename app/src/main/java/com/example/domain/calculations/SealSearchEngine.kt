@@ -1,8 +1,27 @@
 package com.example.domain.calculations
 
 import com.example.data.db.SealCatalogEntity
+import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.abs
+
+enum class SealDimensionUnit(
+    val label: String,
+    val unitSymbol: String,
+    val unitConverterName: String
+) {
+    MM("Milimetre (mm)", "mm", "Milimetre"),
+    CM("Santimetre (cm)", "cm", "Santimetre"),
+    INCH("İnç (in)", "in", "İnç"),
+    MICRON("Mikrometre (µm)", "µm", "Mikrometre / Mikron")
+}
+
+enum class SealApplicationType(val label: String) {
+    ROTARY_SHAFT("Döner Mil (Radyal Keçe)"),
+    PRESSURIZED_ROTARY("Basınçlı Döner Mil (>0.5 bar)"),
+    LINEAR_HYDRAULIC("Doğrusal Hidrolik (Piston / Mil)"),
+    STATIC_GASKET("Statik Sızdırmazlık")
+}
 
 enum class SealTypeFilter(val label: String) {
     ALL("Tüm Tipler"),
@@ -80,7 +99,26 @@ data class SealOperatingConditionInput(
     val pressureBar: Double? = null,
     val fluid: SealFluidType = SealFluidType.MINERAL_OIL,
     val shaftSurface: SealShaftSurface = SealShaftSurface.GROUND_HARDENED_45,
-    val environment: SealEnvironment = SealEnvironment.CLEAN_INDOOR
+    val environment: SealEnvironment = SealEnvironment.CLEAN_INDOOR,
+    val applicationType: SealApplicationType = SealApplicationType.ROTARY_SHAFT
+)
+
+data class SealCatalogIntegrityReport(
+    val validUniqueSeals: List<SealCatalogEntity>,
+    val invalidRecords: List<SealCatalogEntity>,
+    val duplicateRecords: List<SealCatalogEntity>
+) {
+    val isClean: Boolean
+        get() = invalidRecords.isEmpty() && duplicateRecords.isEmpty()
+}
+
+data class SealDimensionParseOutcome(
+    val rawText: String,
+    val valueInUnit: Double?,
+    val valueMm: Double?,
+    val isEmpty: Boolean,
+    val isInvalid: Boolean,
+    val errorMessage: String? = null
 )
 
 data class SealOperatingSuitability(
@@ -123,6 +161,137 @@ data class SealDimensionSearchResult(
 object SealSearchEngine {
 
     private const val EXACT_EPSILON_MM = 0.02
+
+    fun catalogKey(seal: SealCatalogEntity): String =
+        "${seal.manufacturer.trim().uppercase(Locale.US)}|${seal.code.trim().uppercase(Locale.US)}"
+
+    fun isValidCatalogRecord(seal: SealCatalogEntity): Boolean {
+        if (seal.manufacturer.isBlank() || seal.code.isBlank() || seal.series.isBlank()) return false
+        if (seal.sealType.isBlank() || seal.material.isBlank()) return false
+        if (seal.technicalDocumentName.isBlank() || seal.catalogSource.isBlank() || seal.catalogUpdateDate.isBlank()) return false
+        val d = seal.innerDiameterMm
+        val outerD = seal.outerDiameterMm
+        val b = seal.widthMm
+        if (d.isNaN() || d.isInfinite() || d <= 0.0) return false
+        if (outerD.isNaN() || outerD.isInfinite() || outerD <= d) return false
+        if (b.isNaN() || b.isInfinite() || b <= 0.0) return false
+        if (seal.minTempC != null && seal.maxTempC != null && seal.minTempC > seal.maxTempC) return false
+        if (seal.maxPressureBar != null && (seal.maxPressureBar.isNaN() || seal.maxPressureBar.isInfinite() || seal.maxPressureBar < 0.0)) return false
+        if (seal.maxSpeedMps != null && (seal.maxSpeedMps.isNaN() || seal.maxSpeedMps.isInfinite() || seal.maxSpeedMps <= 0.0)) return false
+        return true
+    }
+
+    fun validateAndDeduplicateCatalog(catalog: List<SealCatalogEntity>): SealCatalogIntegrityReport {
+        val invalid = mutableListOf<SealCatalogEntity>()
+        val duplicates = mutableListOf<SealCatalogEntity>()
+        val uniqueByKey = linkedMapOf<String, SealCatalogEntity>()
+
+        for (seal in catalog) {
+            if (!isValidCatalogRecord(seal)) {
+                invalid.add(seal)
+                continue
+            }
+            val key = catalogKey(seal)
+            val existing = uniqueByKey[key]
+            if (existing == null) {
+                uniqueByKey[key] = seal
+            } else if (seal.catalogRevision > existing.catalogRevision) {
+                duplicates.add(existing)
+                uniqueByKey[key] = if (existing.isFavorite && !seal.isFavorite) seal.copy(isFavorite = true) else seal
+            } else {
+                duplicates.add(seal)
+                if (seal.isFavorite && !existing.isFavorite) {
+                    uniqueByKey[key] = existing.copy(isFavorite = true)
+                }
+            }
+        }
+
+        return SealCatalogIntegrityReport(
+            validUniqueSeals = uniqueByKey.values.toList(),
+            invalidRecords = invalid,
+            duplicateRecords = duplicates
+        )
+    }
+
+    private fun lengthUnitDefinition(unit: SealDimensionUnit): UnitDefinition? {
+        val lengthUnits = UnitConverterEngine.categories.firstOrNull { it.id == "length" }?.units ?: return null
+        return lengthUnits.firstOrNull { it.symbol == unit.unitSymbol || it.name == unit.unitConverterName }
+    }
+
+    fun convertDimensionToMm(value: Double, unit: SealDimensionUnit): Double? {
+        if (value.isNaN() || value.isInfinite()) return null
+        if (unit == SealDimensionUnit.MM) return value
+        val fromDef = lengthUnitDefinition(unit) ?: return null
+        val toDef = lengthUnitDefinition(SealDimensionUnit.MM) ?: return null
+        val converted = UnitConverterEngine.convert(value, fromDef, toDef)
+        return converted.takeIf { !it.isNaN() && !it.isInfinite() }
+    }
+
+    fun convertMmToUnit(valueMm: Double, unit: SealDimensionUnit): Double? {
+        if (valueMm.isNaN() || valueMm.isInfinite()) return null
+        if (unit == SealDimensionUnit.MM) return valueMm
+        val fromDef = lengthUnitDefinition(SealDimensionUnit.MM) ?: return null
+        val toDef = lengthUnitDefinition(unit) ?: return null
+        val converted = UnitConverterEngine.convert(valueMm, fromDef, toDef)
+        return converted.takeIf { !it.isNaN() && !it.isInfinite() }
+    }
+
+    fun parseNumericInput(raw: String): Double? {
+        val normalized = raw.trim().replace(',', '.')
+        if (normalized.isEmpty()) return null
+        val parsed = normalized.toDoubleOrNull() ?: return null
+        return if (parsed.isNaN() || parsed.isInfinite()) null else parsed
+    }
+
+    fun parseDimensionField(raw: String, label: String, unit: SealDimensionUnit): SealDimensionParseOutcome {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) {
+            return SealDimensionParseOutcome(
+                rawText = raw,
+                valueInUnit = null,
+                valueMm = null,
+                isEmpty = true,
+                isInvalid = false
+            )
+        }
+        val parsed = parseNumericInput(trimmed)
+        if (parsed == null) {
+            return SealDimensionParseOutcome(
+                rawText = raw,
+                valueInUnit = null,
+                valueMm = null,
+                isEmpty = false,
+                isInvalid = true,
+                errorMessage = "$label geçerli bir sayı olmalıdır."
+            )
+        }
+        if (parsed <= 0.0) {
+            return SealDimensionParseOutcome(
+                rawText = raw,
+                valueInUnit = parsed,
+                valueMm = null,
+                isEmpty = false,
+                isInvalid = true,
+                errorMessage = "$label 0'dan büyük olmalıdır."
+            )
+        }
+        val mm = convertDimensionToMm(parsed, unit)
+            ?: return SealDimensionParseOutcome(
+                rawText = raw,
+                valueInUnit = parsed,
+                valueMm = null,
+                isEmpty = false,
+                isInvalid = true,
+                errorMessage = "$label (${unit.unitSymbol}) milimetreye dönüştürülemedi."
+            )
+        return SealDimensionParseOutcome(
+            rawText = raw,
+            valueInUnit = parsed,
+            valueMm = mm,
+            isEmpty = false,
+            isInvalid = false
+        )
+    }
 
     val materialReferences: List<SealMaterialReference> = listOf(
         SealMaterialReference(
@@ -248,23 +417,27 @@ object SealSearchEngine {
         evaluateConditions: Boolean = false,
         conditions: SealOperatingConditionInput = SealOperatingConditionInput()
     ): SealDimensionSearchResult {
-        val tol = toleranceMm.coerceAtLeast(0.0)
+        val tolInvalid = toleranceMm.isNaN() || toleranceMm.isInfinite() || toleranceMm < 0.0
+        val tol = if (tolInvalid) 0.0 else toleranceMm
         val missing = mutableListOf<String>()
         val errors = mutableListOf<String>()
 
-        if (innerDiameterMm != null && innerDiameterMm <= 0.0) {
-            errors.add("İç çap (d) 0'dan büyük olmalıdır.")
+        if (tolInvalid) {
+            errors.add("Ölçüm toleransı 0 veya pozitif sonlu bir sayı olmalıdır.")
         }
-        if (outerDiameterMm != null && outerDiameterMm <= 0.0) {
-            errors.add("Dış çap (D) 0'dan büyük olmalıdır.")
+        if (innerDiameterMm != null && (innerDiameterMm.isNaN() || innerDiameterMm.isInfinite() || innerDiameterMm <= 0.0)) {
+            errors.add("İç çap (d) 0'dan büyük sonlu bir değer olmalıdır.")
         }
-        if (widthMm != null && widthMm <= 0.0) {
-            errors.add("Genişlik (b) 0'dan büyük olmalıdır.")
+        if (outerDiameterMm != null && (outerDiameterMm.isNaN() || outerDiameterMm.isInfinite() || outerDiameterMm <= 0.0)) {
+            errors.add("Dış çap (D) 0'dan büyük sonlu bir değer olmalıdır.")
+        }
+        if (widthMm != null && (widthMm.isNaN() || widthMm.isInfinite() || widthMm <= 0.0)) {
+            errors.add("Genişlik (b) 0'dan büyük sonlu bir değer olmalıdır.")
         }
 
-        val targetD = innerDiameterMm?.takeIf { it > 0.0 }
-        val targetOuterD = outerDiameterMm?.takeIf { it > 0.0 }
-        val targetB = widthMm?.takeIf { it > 0.0 }
+        val targetD = innerDiameterMm?.takeIf { !it.isNaN() && !it.isInfinite() && it > 0.0 }
+        val targetOuterD = outerDiameterMm?.takeIf { !it.isNaN() && !it.isInfinite() && it > 0.0 }
+        val targetB = widthMm?.takeIf { !it.isNaN() && !it.isInfinite() && it > 0.0 }
 
         if (targetD != null && targetOuterD != null && targetD >= targetOuterD) {
             errors.add("İç çap (d = ${formatDim(targetD)} mm), dış çaptan (D = ${formatDim(targetOuterD)} mm) küçük olmalıdır.")
@@ -299,12 +472,26 @@ object SealSearchEngine {
             )
         }
 
+        val cleanCatalog = validateAndDeduplicateCatalog(catalog).validUniqueSeals
+        if (cleanCatalog.isEmpty()) {
+            return SealDimensionSearchResult(
+                hasValidSearchRequest = true,
+                missingInputs = missing,
+                validationErrors = errors,
+                widthProvided = targetB != null,
+                toleranceMm = tol,
+                exactMatches = emptyList(),
+                nearMatches = emptyList(),
+                statusMessage = "Aktif filtrelerde veya katalogda doğrulanmış keçe kaydı bulunamadı."
+            )
+        }
+
         val widthProvided = targetB != null
         val nearWindowMm = maxOf(tol, 3.0)
         val exactList = mutableListOf<SealDimensionMatchItem>()
         val nearList = mutableListOf<SealDimensionMatchItem>()
 
-        for (seal in catalog) {
+        for (seal in cleanCatalog) {
             val diffD = targetD?.let { seal.innerDiameterMm - it }
             val diffOuterD = targetOuterD?.let { seal.outerDiameterMm - it }
             val diffB = targetB?.let { seal.widthMm - it }
@@ -405,6 +592,8 @@ object SealSearchEngine {
 
         val sortedExact = exactList.sortedWith(
             compareBy<SealDimensionMatchItem> { it.totalErrorMm }
+                .thenBy { it.seal.innerDiameterMm }
+                .thenBy { it.seal.outerDiameterMm }
                 .thenBy { it.seal.widthMm }
                 .thenBy { it.seal.manufacturer }
                 .thenBy { it.seal.code }
@@ -413,6 +602,9 @@ object SealSearchEngine {
         val sortedNear = nearList.sortedWith(
             compareBy<SealDimensionMatchItem> { it.tier != SealMatchTier.WITHIN_TOLERANCE }
                 .thenBy { it.totalErrorMm }
+                .thenBy { it.seal.innerDiameterMm }
+                .thenBy { it.seal.outerDiameterMm }
+                .thenBy { it.seal.widthMm }
                 .thenBy { it.seal.manufacturer }
                 .thenBy { it.seal.code }
         )
@@ -462,22 +654,47 @@ object SealSearchEngine {
         val notes = mutableListOf<String>()
         var hasUnverified = false
 
+        // 0. Application Type & Numeric Sanity Check
+        when (input.applicationType) {
+            SealApplicationType.ROTARY_SHAFT -> Unit
+            SealApplicationType.PRESSURIZED_ROTARY -> {
+                val maxP = seal.maxPressureBar
+                if (maxP == null) {
+                    hasUnverified = true
+                    notes.add("Basınçlı döner uygulama için bu keçenin p×v diyagramı üretici kataloğundan doğrulanmalıdır.")
+                } else if (maxP <= 0.5 + 1e-6) {
+                    issues.add("Bu keçe yalnızca basınçsız/düşük basınçlı (≤${formatDim(maxP)} bar) döner miller içindir; basınçlı döner sistemler için TCN/BABSL/Roto serisi gerekir.")
+                }
+            }
+            SealApplicationType.LINEAR_HYDRAULIC -> {
+                issues.add("Katalogdaki ürünler döner mil keçesidir; doğrusal hidrolik piston/mil keçesi katalogda bulunmamaktadır.")
+            }
+            SealApplicationType.STATIC_GASKET -> {
+                issues.add("Katalogdaki ürünler dinamik döner mil keçesidir; statik sızdırmazlık elemanı (O-ring / düz conta) değildir.")
+            }
+        }
+
         // 1. Temperature Check
         var tempOk: Boolean? = null
         val t = input.temperatureC
         if (t != null) {
-            val minT = seal.minTempC
-            val maxT = seal.maxTempC
-            if (minT == null || maxT == null) {
-                hasUnverified = true
-                notes.add("Üretici katalog sıcaklık limiti eksik — teyit edilmelidir.")
-            } else if (t < minT || t > maxT) {
+            if (t.isNaN() || t.isInfinite()) {
                 tempOk = false
-                issues.add("Sıcaklık (${formatDim(t)} °C) sınır dışı (${formatDim(minT)}..${formatDim(maxT)} °C).")
+                issues.add("Çalışma sıcaklığı geçerli bir sayı olmalıdır.")
             } else {
-                tempOk = true
-                if (maxT - t <= 10.0) {
-                    notes.add("Çalışma sıcaklığı üst sınıra çok yakın (${formatDim(maxT)} °C); dudak altı ısınması kontrol edilmeli.")
+                val minT = seal.minTempC
+                val maxT = seal.maxTempC
+                if (minT == null || maxT == null) {
+                    hasUnverified = true
+                    notes.add("Üretici verisi doğrulanmadı: katalog sıcaklık limiti eksik.")
+                } else if (t < minT || t > maxT) {
+                    tempOk = false
+                    issues.add("Sıcaklık (${formatDim(t)} °C) sınır dışı (${formatDim(minT)}..${formatDim(maxT)} °C).")
+                } else {
+                    tempOk = true
+                    if (maxT - t <= 10.0) {
+                        notes.add("Çalışma sıcaklığı üst sınıra çok yakın (${formatDim(maxT)} °C); dudak altı ısınması kontrol edilmeli.")
+                    }
                 }
             }
         }
@@ -485,34 +702,45 @@ object SealSearchEngine {
         // 2. Pressure Check
         var pressureOk: Boolean? = null
         val p = input.pressureBar
-        if (p != null && p >= 0.0) {
-            val maxP = seal.maxPressureBar
-            if (maxP == null) {
-                hasUnverified = true
-                notes.add("Üretici basınç limiti tek sabit değer olarak verilmemiş (devire bağlı diyagramdan teyit edilmelidir).")
-            } else if (p > maxP + 1e-6) {
+        if (p != null) {
+            if (p.isNaN() || p.isInfinite() || p < 0.0) {
                 pressureOk = false
-                issues.add("Basınç (${formatDim(p)} bar) katalog sınırını (${formatDim(maxP)} bar) aşıyor.")
+                issues.add("Çalışma basıncı 0 veya pozitif sonlu bir sayı olmalıdır.")
             } else {
-                pressureOk = true
+                val maxP = seal.maxPressureBar
+                if (maxP == null) {
+                    hasUnverified = true
+                    notes.add("Üretici verisi doğrulanmadı: basınç limiti tek sabit değer olarak verilmemiş (p×v diyagramından teyit edilmelidir).")
+                } else if (p > maxP + 1e-6) {
+                    pressureOk = false
+                    issues.add("Basınç (${formatDim(p)} bar) katalog sınırını (${formatDim(maxP)} bar) aşıyor.")
+                } else {
+                    pressureOk = true
+                }
             }
         }
 
         // 3. Peripheral Speed Check (v = pi * d * n / 60000)
-        val calcSpeed = input.rpm?.takeIf { it > 0.0 }?.let {
-            computePeripheralSpeedMps(seal.innerDiameterMm, it)
-        }
         var speedOk: Boolean? = null
-        if (calcSpeed != null) {
-            val maxV = seal.maxSpeedMps
-            if (maxV == null) {
-                hasUnverified = true
-                notes.add("Çevre hızı v = ${String.format("%.2f", calcSpeed)} m/s; üretici hız sınırı bu modelde p×v diyagramına tabidir.")
-            } else if (calcSpeed > maxV + 1e-6) {
+        var calcSpeed: Double? = null
+        val rpmVal = input.rpm
+        if (rpmVal != null) {
+            if (rpmVal.isNaN() || rpmVal.isInfinite() || rpmVal < 0.0) {
                 speedOk = false
-                issues.add("Çevre hızı (${String.format("%.2f", calcSpeed)} m/s) limiti (${formatDim(maxV)} m/s) aşıyor.")
-            } else {
-                speedOk = true
+                issues.add("Mil devri (RPM) 0 veya pozitif sonlu bir sayı olmalıdır.")
+            } else if (rpmVal > 0.0) {
+                val v = computePeripheralSpeedMps(seal.innerDiameterMm, rpmVal)
+                calcSpeed = v
+                val maxV = seal.maxSpeedMps
+                if (maxV == null) {
+                    hasUnverified = true
+                    notes.add("Üretici verisi doğrulanmadı (çevre hızı v = ${String.format(Locale.US, "%.2f", v)} m/s; p×v diyagramına tabidir).")
+                } else if (v > maxV + 1e-6) {
+                    speedOk = false
+                    issues.add("Çevre hızı (${String.format(Locale.US, "%.2f", v)} m/s) limiti (${formatDim(maxV)} m/s) aşıyor.")
+                } else {
+                    speedOk = true
+                }
             }
         }
 
@@ -674,8 +902,8 @@ object SealSearchEngine {
         )
     }
 
-    private fun formatDim(value: Double): String {
-        return if (value % 1.0 == 0.0) value.toInt().toString() else String.format("%.2f", value)
+    fun formatDim(value: Double): String {
+        return if (value % 1.0 == 0.0) value.toInt().toString() else String.format(Locale.US, "%.2f", value)
     }
 
     private fun formatDelta(delta: Double): String {

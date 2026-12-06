@@ -7,6 +7,11 @@ import android.speech.RecognizerIntent
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -47,6 +52,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Engineering
+import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.Layers
@@ -69,6 +75,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
@@ -135,7 +142,7 @@ private enum class AllToolsCategory(
     ALL("all", "Tümü", Icons.Default.Settings, Color(0xFFFFFFFF)),
     MECHANICAL("mechanical", "Makine", Icons.Default.Settings, Color(0xFFE2E8F0), EngineeringDiscipline.MECHANICAL),
     ELECTRICAL("electrical", "Elektrik", Icons.Default.Bolt, Color(0xFFFFCA28), EngineeringDiscipline.ELECTRICAL_ELECTRONICS),
-    FLUID("fluid", "Akışkan", Icons.Default.WaterDrop, Color(0xFF38BDF8), EngineeringDiscipline.HYDRAULIC_PNEUMATIC),
+    FLUID("fluid", "Akışkan", Icons.Default.WaterDrop, Color(0xFFD4D8DF), EngineeringDiscipline.HYDRAULIC_PNEUMATIC),
     AUTOMATION("automation", "Otomasyon", Icons.Default.Memory, Color(0xFFD4D8DF), EngineeringDiscipline.AUTOMATION_CONTROL),
     MANUFACTURING("manufacturing", "İmalat", Icons.Default.Build, Color(0xFFD4D8DF), EngineeringDiscipline.MANUFACTURING_PRODUCTION),
     MAINTENANCE("maintenance", "Bakım", Icons.Default.Engineering, Color(0xFFFFB300), EngineeringDiscipline.MAINTENANCE_RELIABILITY),
@@ -603,40 +610,22 @@ fun AllToolsContent(
                     }
                 }
 
-                // 3. 10-BOX CATEGORY MENU GRID (5x2 on standard width, 2 cols on ultra-narrow/largeFont)
+                // 3. DOWNWARD OPENING CATEGORY DROPDOWN MENU (Açılır Menü)
                 item(key = "all_tools_category_grid") {
-                    Column(
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = hPad)
-                            .testTag("all_tools_category_grid"),
-                        verticalArrangement = Arrangement.spacedBy(7.dp)
+                            .testTag("all_tools_category_grid")
                     ) {
-                        categoryRows.forEach { rowCategories ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                rowCategories.forEach { category ->
-                                    val isSelected = selectedCategory == category && !aiOnlyFilter
-                                    val count = categoryCounts[category] ?: 0
-                                    AllToolsCategoryTile(
-                                        category = category,
-                                        count = count,
-                                        isSelected = isSelected,
-                                        compactGrid = categoryColumns >= 5,
-                                        onClick = {
-                                            aiOnlyFilter = false
-                                            selectedCategory = category
-                                        },
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                }
-                                repeat(categoryColumns - rowCategories.size) {
-                                    Spacer(modifier = Modifier.weight(1f))
-                                }
+                        AllToolsCategoryDropdownSelector(
+                            selectedCategory = selectedCategory,
+                            categoryCounts = categoryCounts,
+                            onSelectCategory = { category ->
+                                aiOnlyFilter = false
+                                selectedCategory = category
                             }
-                        }
+                        )
                     }
                 }
 
@@ -1268,109 +1257,149 @@ private fun AllToolsSearchBar(
 }
 
 @Composable
-private fun AllToolsCategoryTile(
-    category: AllToolsCategory,
-    count: Int,
-    isSelected: Boolean,
-    compactGrid: Boolean,
-    onClick: () -> Unit,
+private fun AllToolsCategoryDropdownSelector(
+    selectedCategory: AllToolsCategory,
+    categoryCounts: Map<AllToolsCategory, Int>,
+    onSelectCategory: (AllToolsCategory) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val shape = RoundedCornerShape(12.dp)
-    val borderBrush = if (isSelected) {
-        kaplanOrangeAccentBorderBrush(1f)
-    } else {
-        Brush.verticalGradient(
-            colors = listOf(
-                Color(0xFF6B7280).copy(alpha = 0.78f),
-                Color(0xFF282C35),
-                Color(0xFF4B5563).copy(alpha = 0.70f)
-            )
-        )
-    }
+    var expanded by remember { mutableStateOf(false) }
+    val count = categoryCounts[selectedCategory] ?: 0
 
-    Card(
-        shape = shape,
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF0E1014)),
-        border = BorderStroke(if (isSelected) 1.6.dp else 1.dp, borderBrush),
-        elevation = CardDefaults.cardElevation(defaultElevation = if (isSelected) 8.dp else 2.dp),
+    Column(
         modifier = modifier
-            .defaultMinSize(minHeight = if (compactGrid) 72.dp else 64.dp)
-            .clip(shape)
-            .clickable(onClick = onClick)
-            .testTag("all_tools_cat_${category.id}")
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        Color(0xFF241407),
+                        Color(0xFF14171E),
+                        Color(0xFF0D0F14)
+                    )
+                )
+            )
+            .border(
+                BorderStroke(
+                    width = 1.4.dp,
+                    brush = kaplanOrangeAccentBorderBrush(0.88f)
+                ),
+                shape = RoundedCornerShape(12.dp)
+            )
     ) {
-        Box(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(
-                    if (isSelected) {
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                Color(0xFF4D2603),
-                                Color(0xFF2B1605),
-                                Color(0xFF140B03)
-                            )
-                        )
-                    } else {
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                Color(0xFF1D2027),
-                                Color(0xFF101217),
-                                Color(0xFF0B0C0F)
-                            )
-                        )
-                    }
-                )
+                .clickable { expanded = !expanded }
+                .padding(horizontal = 14.dp, vertical = 12.dp)
+                .testTag("all_tools_category_dropdown_selector"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(1.5.dp)
-                    .align(Alignment.TopCenter)
-                    .background(
-                        Brush.horizontalGradient(
-                            colors = listOf(
-                                Color.Transparent,
-                                (if (isSelected) Color(0xFFFFC15E) else Color.White).copy(alpha = 0.55f),
-                                Color.Transparent
-                            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(32.dp)
+                        .background(
+                            color = KaplanOrangePrimary.copy(alpha = 0.22f),
+                            shape = RoundedCornerShape(8.dp)
                         )
+                ) {
+                    Icon(
+                        imageVector = selectedCategory.icon,
+                        contentDescription = null,
+                        tint = KaplanOrangePrimary,
+                        modifier = Modifier.size(18.dp)
                     )
-            )
+                }
+                Column {
+                    Text(
+                        text = "Kategori Filtresi",
+                        color = Color(0xFF9CA3AF),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Text(
+                        text = "${selectedCategory.label} ($count Araç)",
+                        color = Color.White,
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
 
+            Icon(
+                imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                contentDescription = "Açılır Menü",
+                tint = KaplanOrangePrimary,
+                modifier = Modifier.size(24.dp)
+            )
+        }
+
+        AnimatedVisibility(
+            visible = expanded,
+            enter = fadeIn() + expandVertically(),
+            exit = fadeOut() + shrinkVertically()
+        ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 4.dp, vertical = 7.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
+                    .background(Color(0xFF0D0F14))
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Icon(
-                    imageVector = category.icon,
-                    contentDescription = null,
-                    tint = if (isSelected && category == AllToolsCategory.ALL) Color.White else category.iconTint,
-                    modifier = Modifier.size(if (compactGrid) 21.dp else 22.dp)
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = category.label,
-                    color = Color.White,
-                    fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Bold,
-                    fontSize = if (compactGrid) 9.5.sp else 11.sp,
-                    lineHeight = if (compactGrid) 11.sp else 13.sp,
-                    textAlign = TextAlign.Center,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(modifier = Modifier.height(1.dp))
-                Text(
-                    text = "($count)",
-                    color = if (isSelected) Color(0xFFFFD580) else Color(0xFFB4BCC8),
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = if (compactGrid) 9.5.sp else 10.5.sp,
-                    maxLines = 1
-                )
+                HorizontalDivider(color = Color(0xFF262C38), thickness = 1.dp)
+                AllToolsCategory.entries.forEach { category ->
+                    val isSelected = category == selectedCategory
+                    val catCount = categoryCounts[category] ?: 0
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = if (isSelected) Color(0xFF2D1606) else Color.Transparent,
+                        border = if (isSelected) BorderStroke(1.dp, KaplanOrangePrimary.copy(alpha = 0.6f)) else null,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable {
+                                onSelectCategory(category)
+                                expanded = false
+                            }
+                            .testTag("dropdown_cat_${category.id}")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                        ) {
+                            Icon(
+                                imageVector = category.icon,
+                                contentDescription = null,
+                                tint = if (isSelected) KaplanOrangePrimary else Color(0xFF9CA3AF),
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "${category.label} ($catCount Araç)",
+                                color = if (isSelected) KaplanOrangePrimary else Color.White,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                fontSize = 13.sp,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (isSelected) {
+                                Icon(
+                                    imageVector = Icons.Default.Check,
+                                    contentDescription = null,
+                                    tint = KaplanOrangePrimary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -1511,13 +1540,13 @@ private fun AllToolsGridCard(
                 ) {
                     Surface(
                         shape = RoundedCornerShape(6.dp),
-                        color = Color(0xFF0D141C),
-                        border = BorderStroke(0.8.dp, Color(0xFF3B82F6).copy(alpha = 0.55f)),
+                        color = Color(0xFF14161B),
+                        border = BorderStroke(0.8.dp, KaplanMetallicSilver.copy(alpha = 0.48f)),
                         modifier = Modifier.weight(1f, fill = false)
                     ) {
                         Text(
                             text = tool.tag,
-                            color = Color(0xFF7DD3FC),
+                            color = KaplanMetallicSilver,
                             fontSize = 9.sp,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
@@ -1554,7 +1583,7 @@ private fun AllToolsDisciplineArtworkThumbnail(
     discipline: EngineeringDiscipline?,
     modifier: Modifier = Modifier
 ) {
-    val accent = discipline?.accentColor ?: tool.accentColor
+    val accent = KaplanOrangePrimary
     val shape = RoundedCornerShape(10.dp)
     Box(
         modifier = modifier

@@ -401,7 +401,7 @@ fun TorsionReportTabContent(
                 enabled = hasAnySection,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = KaplanOrangePrimary,
-                    contentColor = Color(0xFF080B10)
+                    contentColor = Color(0xFF060709)
                 ),
                 shape = RoundedCornerShape(10.dp),
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
@@ -803,7 +803,7 @@ fun TorsionPdfPreviewDialog(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(6.dp))
-                                    .background(Color(0xFF080B10))
+                                    .background(Color(0xFF060709))
                                     .padding((10 * zoomFactor).dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween

@@ -1653,7 +1653,7 @@ private fun HistoryCardItem(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(8.dp))
-                    .background(Color(0xFF0B0D11))
+                    .background(Color(0xFF0B0C0F))
                     .padding(8.dp)
             ) {
                 Column {

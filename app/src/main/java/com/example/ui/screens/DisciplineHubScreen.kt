@@ -185,7 +185,7 @@ fun DisciplineHubScreen(
             item {
                 Column(modifier = Modifier.kaplanCenteredContent(layoutInfo.wideContentMaxWidth)) {
                     KaplanMetallicCard(
-                        accentColor = discipline.accentColor,
+                        accentColor = KaplanDashboardAccentPrimary,
                         cornerRadius = 12.dp,
                         modifier = Modifier.fillMaxWidth()
                     ) {

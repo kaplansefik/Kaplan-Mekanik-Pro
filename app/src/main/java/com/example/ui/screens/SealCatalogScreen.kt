@@ -79,8 +79,10 @@ import com.example.data.repository.FavoriteRepository
 import com.example.data.repository.LocalFavoriteRepository
 import com.example.data.repository.SealCatalogRepository
 import com.example.data.repository.SealCatalogSeedData
+import com.example.domain.calculations.SealApplicationType
 import com.example.domain.calculations.SealDimensionMatchItem
 import com.example.domain.calculations.SealDimensionSearchResult
+import com.example.domain.calculations.SealDimensionUnit
 import com.example.domain.calculations.SealEnvironment
 import com.example.domain.calculations.SealFluidType
 import com.example.domain.calculations.SealMaterialFilter
@@ -140,9 +142,10 @@ fun SealCatalogScreen(
     var inputD by remember { mutableStateOf("35") }
     var inputOuterD by remember { mutableStateOf("52") }
     var inputB by remember { mutableStateOf("7") }
-    var committedD by remember { mutableStateOf<Double?>(35.0) }
-    var committedOuterD by remember { mutableStateOf<Double?>(52.0) }
-    var committedB by remember { mutableStateOf<Double?>(7.0) }
+    var selectedDimUnit by remember { mutableStateOf(SealDimensionUnit.MM) }
+    var committedDText by remember { mutableStateOf("35") }
+    var committedOuterDText by remember { mutableStateOf("52") }
+    var committedBText by remember { mutableStateOf("7") }
     var selectedToleranceMm by remember { mutableStateOf(0.5) }
     var evaluateOpInDimensionTab by remember { mutableStateOf(false) }
 
@@ -159,6 +162,7 @@ fun SealCatalogScreen(
     var opFluid by remember { mutableStateOf(SealFluidType.MINERAL_OIL) }
     var opSurface by remember { mutableStateOf(SealShaftSurface.GROUND_HARDENED_45) }
     var opEnv by remember { mutableStateOf(SealEnvironment.CLEAN_INDOOR) }
+    var opApplicationType by remember { mutableStateOf(SealApplicationType.ROTARY_SHAFT) }
     var opOnlySuitable by remember { mutableStateOf(false) }
     var opOptD by remember { mutableStateOf("") }
     var opOptOuterD by remember { mutableStateOf("") }
@@ -167,29 +171,62 @@ fun SealCatalogScreen(
     val allSeals by sealRepository.allSeals.collectAsState(initial = emptyList())
     val favoriteSeals by sealRepository.favoriteSeals.collectAsState(initial = emptyList())
 
+    val liveDOutcome = remember(inputD, selectedDimUnit) {
+        SealSearchEngine.parseDimensionField(inputD, "İç çap (d)", selectedDimUnit)
+    }
+    val liveOuterDOutcome = remember(inputOuterD, selectedDimUnit) {
+        SealSearchEngine.parseDimensionField(inputOuterD, "Dış çap (D)", selectedDimUnit)
+    }
+    val liveBOutcome = remember(inputB, selectedDimUnit) {
+        SealSearchEngine.parseDimensionField(inputB, "Genişlik (b)", selectedDimUnit)
+    }
+
+    val committedDOutcome = remember(committedDText, selectedDimUnit) {
+        SealSearchEngine.parseDimensionField(committedDText, "İç çap (d)", selectedDimUnit)
+    }
+    val committedOuterDOutcome = remember(committedOuterDText, selectedDimUnit) {
+        SealSearchEngine.parseDimensionField(committedOuterDText, "Dış çap (D)", selectedDimUnit)
+    }
+    val committedBOutcome = remember(committedBText, selectedDimUnit) {
+        SealSearchEngine.parseDimensionField(committedBText, "Genişlik (b)", selectedDimUnit)
+    }
+    val committedFieldErrors = remember(committedDOutcome, committedOuterDOutcome, committedBOutcome) {
+        listOfNotNull(
+            committedDOutcome.errorMessage,
+            committedOuterDOutcome.errorMessage,
+            committedBOutcome.errorMessage
+        )
+    }
+
     // Mode 1: Query Room offline DB candidates
     var dbCandidates by remember { mutableStateOf<List<SealCatalogEntity>>(emptyList()) }
-    fun triggerDimensionSearch(d: Double? = inputD.toDoubleOrNull(), outerD: Double? = inputOuterD.toDoubleOrNull(), b: Double? = inputB.toDoubleOrNull()) {
-        committedD = d
-        committedOuterD = outerD
-        committedB = b
+    fun triggerDimensionSearch(
+        dRaw: String = inputD,
+        outerDRaw: String = inputOuterD,
+        bRaw: String = inputB
+    ) {
+        committedDText = dRaw
+        committedOuterDText = outerDRaw
+        committedBText = bRaw
     }
 
     LaunchedEffect(
-        committedD,
-        committedOuterD,
-        committedB,
+        committedDOutcome,
+        committedOuterDOutcome,
+        committedFieldErrors,
         selectedToleranceMm,
         selectedManufacturer,
         selectedMaterialFilter,
         activeTab,
         allSeals.size
     ) {
-        if (activeTab == SealCatalogTab.DIMENSION && (committedD != null || committedOuterD != null)) {
+        val dMm = committedDOutcome.valueMm
+        val outerDMm = committedOuterDOutcome.valueMm
+        if (activeTab == SealCatalogTab.DIMENSION && committedFieldErrors.isEmpty() && (dMm != null || outerDMm != null)) {
             val wideWindow = maxOf(selectedToleranceMm, 6.0)
             dbCandidates = sealRepository.queryDimensionCandidates(
-                d = committedD,
-                outerD = committedOuterD,
+                d = dMm,
+                outerD = outerDMm,
                 b = null, // keep width open so near-width suggestions are included cleanly
                 searchWindowMm = wideWindow,
                 manufacturer = selectedManufacturer,
@@ -200,36 +237,53 @@ fun SealCatalogScreen(
         }
     }
 
-    val operatingConditionInput = remember(opRpm, opTempC, opPressureBar, opFluid, opSurface, opEnv) {
+    val operatingConditionInput = remember(opRpm, opTempC, opPressureBar, opFluid, opSurface, opEnv, opApplicationType) {
+        fun parseOrFlagInvalid(raw: String): Double? {
+            if (raw.isBlank()) return null
+            return SealSearchEngine.parseNumericInput(raw) ?: Double.NaN
+        }
         SealOperatingConditionInput(
-            rpm = opRpm.toDoubleOrNull(),
-            temperatureC = opTempC.toDoubleOrNull(),
-            pressureBar = opPressureBar.toDoubleOrNull(),
+            rpm = parseOrFlagInvalid(opRpm),
+            temperatureC = parseOrFlagInvalid(opTempC),
+            pressureBar = parseOrFlagInvalid(opPressureBar),
             fluid = opFluid,
             shaftSurface = opSurface,
-            environment = opEnv
+            environment = opEnv,
+            applicationType = opApplicationType
         )
     }
 
     val dimensionResult: SealDimensionSearchResult? = remember(
         activeTab,
         dbCandidates,
-        committedD,
-        committedOuterD,
-        committedB,
+        committedDOutcome,
+        committedOuterDOutcome,
+        committedBOutcome,
+        committedFieldErrors,
         selectedToleranceMm,
         selectedTypeFilter,
         evaluateOpInDimensionTab,
         operatingConditionInput
     ) {
         if (activeTab != SealCatalogTab.DIMENSION) null
-        else {
+        else if (committedFieldErrors.isNotEmpty()) {
+            SealDimensionSearchResult(
+                hasValidSearchRequest = false,
+                missingInputs = emptyList(),
+                validationErrors = committedFieldErrors,
+                widthProvided = !committedBOutcome.isEmpty,
+                toleranceMm = selectedToleranceMm,
+                exactMatches = emptyList(),
+                nearMatches = emptyList(),
+                statusMessage = committedFieldErrors.joinToString(" ")
+            )
+        } else {
             val filteredCandidates = dbCandidates.filter { SealSearchEngine.matchesSealType(it, selectedTypeFilter) }
             SealSearchEngine.searchByDimensions(
                 catalog = filteredCandidates,
-                innerDiameterMm = committedD,
-                outerDiameterMm = committedOuterD,
-                widthMm = committedB,
+                innerDiameterMm = committedDOutcome.valueMm,
+                outerDiameterMm = committedOuterDOutcome.valueMm,
+                widthMm = committedBOutcome.valueMm,
                 toleranceMm = selectedToleranceMm,
                 evaluateConditions = evaluateOpInDimensionTab,
                 conditions = operatingConditionInput
@@ -250,6 +304,20 @@ fun SealCatalogScreen(
         }
     }
 
+    val opFilterValidationError = remember(opOptD, opOptOuterD) {
+        val dParsed = SealSearchEngine.parseNumericInput(opOptD)
+        val outerParsed = SealSearchEngine.parseNumericInput(opOptOuterD)
+        when {
+            opOptD.isNotBlank() && (dParsed == null || dParsed <= 0.0) ->
+                "Opsiyonel iç çap (d) 0'dan büyük geçerli bir sayı olmalıdır."
+            opOptOuterD.isNotBlank() && (outerParsed == null || outerParsed <= 0.0) ->
+                "Opsiyonel dış çap (D) 0'dan büyük geçerli bir sayı olmalıdır."
+            dParsed != null && outerParsed != null && dParsed >= outerParsed ->
+                "Opsiyonel iç çap (d), dış çaptan (D) küçük olmalıdır."
+            else -> null
+        }
+    }
+
     // Tab 4 Operating Condition evaluation list
     val operatingConditionResults: List<Pair<SealCatalogEntity, SealOperatingSuitability>> = remember(
         allSeals,
@@ -258,14 +326,15 @@ fun SealCatalogScreen(
         opOnlySuitable,
         opOptD,
         opOptOuterD,
+        opFilterValidationError,
         selectedManufacturer,
         selectedTypeFilter,
         selectedMaterialFilter
     ) {
-        if (activeTab != SealCatalogTab.OPERATING_CONDITION) emptyList()
+        if (activeTab != SealCatalogTab.OPERATING_CONDITION || opFilterValidationError != null) emptyList()
         else {
-            val filterD = opOptD.toDoubleOrNull()
-            val filterOuterD = opOptOuterD.toDoubleOrNull()
+            val filterD = SealSearchEngine.parseNumericInput(opOptD)
+            val filterOuterD = SealSearchEngine.parseNumericInput(opOptOuterD)
             allSeals.asSequence()
                 .filter { seal ->
                     SealSearchEngine.matchesAllFilters(
@@ -498,10 +567,32 @@ fun SealCatalogScreen(
                                         TextButton(
                                             onClick = {
                                                 inputD = ""; inputOuterD = ""; inputB = ""
-                                                triggerDimensionSearch(null, null, null)
+                                                triggerDimensionSearch("", "", "")
                                             }
                                         ) {
                                             Text("Temizle", color = KaplanWarningOrange, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                }
+
+                                // Dimension unit selector (mm / cm / in / um)
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text("Ölçü Birimi:", color = Color(0xFF9CA3AF), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        items(SealDimensionUnit.values()) { unit ->
+                                            val isSel = selectedDimUnit == unit
+                                            FilterChip(
+                                                selected = isSel,
+                                                onClick = { selectedDimUnit = unit },
+                                                label = { Text(unit.label, fontSize = 10.5.sp, fontWeight = FontWeight.Bold) },
+                                                colors = FilterChipDefaults.filterChipColors(
+                                                    selectedContainerColor = KaplanOrangePrimary,
+                                                    selectedLabelColor = Color(0xFF060709),
+                                                    containerColor = Color(0xFF17191F),
+                                                    labelColor = Color(0xFFD4D8DF)
+                                                ),
+                                                modifier = Modifier.testTag("seal_unit_${unit.name}")
+                                            )
                                         }
                                     }
                                 }
@@ -513,7 +604,8 @@ fun SealCatalogScreen(
                                                 value = inputD,
                                                 onValueChange = { inputD = it },
                                                 label = "İç Çap (d)",
-                                                unitSuffix = "mm",
+                                                unitSuffix = selectedDimUnit.unitSymbol,
+                                                isError = liveDOutcome.isInvalid,
                                                 testTag = "seal_input_d",
                                                 modifier = mod
                                             )
@@ -523,7 +615,8 @@ fun SealCatalogScreen(
                                                 value = inputOuterD,
                                                 onValueChange = { inputOuterD = it },
                                                 label = "Dış Çap (D)",
-                                                unitSuffix = "mm",
+                                                unitSuffix = selectedDimUnit.unitSymbol,
+                                                isError = liveOuterDOutcome.isInvalid,
                                                 testTag = "seal_input_outer_d",
                                                 modifier = mod
                                             )
@@ -533,7 +626,8 @@ fun SealCatalogScreen(
                                         value = inputB,
                                         onValueChange = { inputB = it },
                                         label = "Genişlik (b)*",
-                                        unitSuffix = "mm",
+                                        unitSuffix = selectedDimUnit.unitSymbol,
+                                        isError = liveBOutcome.isInvalid,
                                         testTag = "seal_input_b",
                                         modifier = Modifier.fillMaxWidth()
                                     )
@@ -543,7 +637,8 @@ fun SealCatalogScreen(
                                             value = inputD,
                                             onValueChange = { inputD = it },
                                             label = "İç Çap (d)",
-                                            unitSuffix = "mm",
+                                            unitSuffix = selectedDimUnit.unitSymbol,
+                                            isError = liveDOutcome.isInvalid,
                                             testTag = "seal_input_d",
                                             modifier = Modifier.weight(1f)
                                         )
@@ -551,7 +646,8 @@ fun SealCatalogScreen(
                                             value = inputOuterD,
                                             onValueChange = { inputOuterD = it },
                                             label = "Dış Çap (D)",
-                                            unitSuffix = "mm",
+                                            unitSuffix = selectedDimUnit.unitSymbol,
+                                            isError = liveOuterDOutcome.isInvalid,
                                             testTag = "seal_input_outer_d",
                                             modifier = Modifier.weight(1f)
                                         )
@@ -559,9 +655,27 @@ fun SealCatalogScreen(
                                             value = inputB,
                                             onValueChange = { inputB = it },
                                             label = "Genişlik (b)*",
-                                            unitSuffix = "mm",
+                                            unitSuffix = selectedDimUnit.unitSymbol,
+                                            isError = liveBOutcome.isInvalid,
                                             testTag = "seal_input_b",
                                             modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                }
+
+                                if (selectedDimUnit != SealDimensionUnit.MM) {
+                                    val convertedParts = buildList {
+                                        liveDOutcome.valueMm?.let { add("d = ${SealSearchEngine.formatDim(it)} mm") }
+                                        liveOuterDOutcome.valueMm?.let { add("D = ${SealSearchEngine.formatDim(it)} mm") }
+                                        liveBOutcome.valueMm?.let { add("b = ${SealSearchEngine.formatDim(it)} mm") }
+                                    }
+                                    if (convertedParts.isNotEmpty()) {
+                                        Text(
+                                            text = "Milimetre karşılığı: ${convertedParts.joinToString(" • ")}",
+                                            color = KaplanOrangePrimary,
+                                            fontSize = 10.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            modifier = Modifier.testTag("seal_unit_conversion_preview")
                                         )
                                     }
                                 }
@@ -586,21 +700,19 @@ fun SealCatalogScreen(
                                             Triple("50", "72", "8") to "50×72×8"
                                         )
                                         items(presets) { (dims, label) ->
-                                            val active = inputD == dims.first && inputOuterD == dims.second && inputB == dims.third
+                                            val active = selectedDimUnit == SealDimensionUnit.MM &&
+                                                inputD == dims.first && inputOuterD == dims.second && inputB == dims.third
                                             Box(
                                                 modifier = Modifier
                                                     .clip(RoundedCornerShape(8.dp))
                                                     .background(if (active) KaplanOrangePrimary else Color(0xFF17191F))
                                                     .border(1.dp, if (active) KaplanOrangePrimary else Color(0xFF3C414D), RoundedCornerShape(8.dp))
                                                     .clickable {
+                                                        selectedDimUnit = SealDimensionUnit.MM
                                                         inputD = dims.first
                                                         inputOuterD = dims.second
                                                         inputB = dims.third
-                                                        triggerDimensionSearch(
-                                                            dims.first.toDoubleOrNull(),
-                                                            dims.second.toDoubleOrNull(),
-                                                            dims.third.toDoubleOrNull()
-                                                        )
+                                                        triggerDimensionSearch(dims.first, dims.second, dims.third)
                                                     }
                                                     .padding(horizontal = 10.dp, vertical = 8.dp)
                                             ) {
@@ -678,16 +790,43 @@ fun SealCatalogScreen(
                                 }
 
                                 AnimatedVisibility(visible = evaluateOpInDimensionTab) {
+                                    val dimRpmParsed = SealSearchEngine.parseNumericInput(opRpm)
+                                    val dimTempParsed = SealSearchEngine.parseNumericInput(opTempC)
+                                    val dimPressureParsed = SealSearchEngine.parseNumericInput(opPressureBar)
                                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                         ResponsiveTwoColumnPair(
                                             first = { mod ->
-                                                KaplanNumberField(value = opRpm, onValueChange = { opRpm = it }, label = "Devir", unitSuffix = "RPM", testTag = "seal_dim_op_rpm", modifier = mod)
+                                                KaplanNumberField(
+                                                    value = opRpm,
+                                                    onValueChange = { opRpm = it },
+                                                    label = "Devir",
+                                                    unitSuffix = "RPM",
+                                                    isError = opRpm.isNotBlank() && (dimRpmParsed == null || dimRpmParsed < 0.0),
+                                                    testTag = "seal_dim_op_rpm",
+                                                    modifier = mod
+                                                )
                                             },
                                             second = { mod ->
-                                                KaplanNumberField(value = opTempC, onValueChange = { opTempC = it }, label = "Sıcaklık", unitSuffix = "°C", testTag = "seal_dim_op_temp", modifier = mod)
+                                                KaplanNumberField(
+                                                    value = opTempC,
+                                                    onValueChange = { opTempC = it },
+                                                    label = "Sıcaklık",
+                                                    unitSuffix = "°C",
+                                                    isError = opTempC.isNotBlank() && dimTempParsed == null,
+                                                    testTag = "seal_dim_op_temp",
+                                                    modifier = mod
+                                                )
                                             }
                                         )
-                                        KaplanNumberField(value = opPressureBar, onValueChange = { opPressureBar = it }, label = "Basınç", unitSuffix = "bar", testTag = "seal_dim_op_pressure", modifier = Modifier.fillMaxWidth())
+                                        KaplanNumberField(
+                                            value = opPressureBar,
+                                            onValueChange = { opPressureBar = it },
+                                            label = "Basınç",
+                                            unitSuffix = "bar",
+                                            isError = opPressureBar.isNotBlank() && (dimPressureParsed == null || dimPressureParsed < 0.0),
+                                            testTag = "seal_dim_op_pressure",
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
                                     }
                                 }
                             }
@@ -753,7 +892,9 @@ fun SealCatalogScreen(
                             optionalDInput = opOptD,
                             onOptionalDChange = { opOptD = it },
                             optionalOuterDInput = opOptOuterD,
-                            onOptionalOuterDChange = { opOptOuterD = it }
+                            onOptionalOuterDChange = { opOptOuterD = it },
+                            selectedApplicationType = opApplicationType,
+                            onApplicationTypeChange = { opApplicationType = it }
                         )
                     }
                 }
@@ -804,24 +945,22 @@ fun SealCatalogScreen(
                                     }
                                 }
 
-                                if (activeTab == SealCatalogTab.BRAND_AND_TYPE || selectedTypeFilter != SealTypeFilter.ALL) {
-                                    Text("Keçe Tipi (DIN 3760 / DIN 3761 / ISO 6194):", color = Color(0xFF9CA3AF), fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        items(SealTypeFilter.values()) { tFilter ->
-                                            val isSel = selectedTypeFilter == tFilter
-                                            FilterChip(
-                                                selected = isSel,
-                                                onClick = { selectedTypeFilter = tFilter },
-                                                label = { Text(tFilter.label, fontSize = 10.5.sp, fontWeight = FontWeight.Bold) },
-                                                colors = FilterChipDefaults.filterChipColors(
-                                                    selectedContainerColor = KaplanOrangePrimary,
-                                                    selectedLabelColor = Color(0xFF060709),
-                                                    containerColor = Color(0xFF17191F),
-                                                    labelColor = Color(0xFFD4D8DF)
-                                                ),
-                                                modifier = Modifier.testTag("seal_type_${tFilter.name}")
-                                            )
-                                        }
+                                Text("Keçe Tipi (DIN 3760 / DIN 3761 / ISO 6194):", color = Color(0xFF9CA3AF), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    items(SealTypeFilter.values()) { tFilter ->
+                                        val isSel = selectedTypeFilter == tFilter
+                                        FilterChip(
+                                            selected = isSel,
+                                            onClick = { selectedTypeFilter = tFilter },
+                                            label = { Text(tFilter.label, fontSize = 10.5.sp, fontWeight = FontWeight.Bold) },
+                                            colors = FilterChipDefaults.filterChipColors(
+                                                selectedContainerColor = KaplanOrangePrimary,
+                                                selectedLabelColor = Color(0xFF060709),
+                                                containerColor = Color(0xFF17191F),
+                                                labelColor = Color(0xFFD4D8DF)
+                                            ),
+                                            modifier = Modifier.testTag("seal_type_${tFilter.name}")
+                                        )
                                     }
                                 }
 
@@ -844,6 +983,16 @@ fun SealCatalogScreen(
                                     }
                                 }
                             }
+                        }
+                    }
+
+                    if (activeTab == SealCatalogTab.BRAND_AND_TYPE) {
+                        item {
+                            SealStatusBanner(
+                                text = "Katalog Kapsamı: Döner mil (radyal) keçeleri (DIN 3760 / DIN 3761 / ISO 6194) ve özel döner endüstriyel keçeler. O-ring, hidrolik piston/mil keçesi, bağımsız toz/sıyırıcı keçe, V-ring ve statik conta verileri bu katalogda bulunmamaktadır (üretici verisi doğrulanmadı).",
+                                isWarning = true,
+                                modifier = Modifier.testTag("banner_seal_catalog_scope")
+                            )
                         }
                     }
 
@@ -904,6 +1053,15 @@ fun SealCatalogScreen(
                                             onFavoriteToggle = { toggleFavorite(m.seal) },
                                             onCompareToggle = { toggleCompare(m.seal) },
                                             onOpenDetails = { detailSeal = m.seal }
+                                        )
+                                    }
+                                }
+
+                                if (res.exactMatches.isEmpty() && res.nearMatches.isEmpty()) {
+                                    item {
+                                        SealEmptyStateCard(
+                                            title = "Katalogda Uygun Ölçü Bulunamadı",
+                                            message = "Girilen ölçüler ve aktif marka/tip/malzeme filtreleri için doğrulanmış keçe kaydı yok. Yeni keçe kodu üretilmez."
                                         )
                                     }
                                 }
@@ -979,6 +1137,16 @@ fun SealCatalogScreen(
                     }
 
                     SealCatalogTab.OPERATING_CONDITION -> {
+                        val errMsg = opFilterValidationError
+                        if (errMsg != null) {
+                            item {
+                                SealStatusBanner(
+                                    text = errMsg,
+                                    isWarning = true,
+                                    modifier = Modifier.testTag("banner_seal_op_invalid_input")
+                                )
+                            }
+                        }
                         item {
                             Text(
                                 text = "Koşula Göre Değerlendirilen Keçeler (${operatingConditionResults.size})",
@@ -991,7 +1159,7 @@ fun SealCatalogScreen(
                             item {
                                 SealEmptyStateCard(
                                     title = "Uygun Keçe Kaydı Bulunamadı",
-                                    message = "Girilen sıcaklık, basınç, devir ve akışkan şartlarını karşılayan kayıt yok. Filtreyi gevşetip uyarıları inceleyebilirsiniz."
+                                    message = errMsg ?: "Girilen sıcaklık, basınç, devir ve akışkan şartlarını karşılayan kayıt yok. Filtreyi gevşetip uyarıları inceleyebilirsiniz."
                                 )
                             }
                         } else {

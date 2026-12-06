@@ -43,6 +43,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.domain.calculations.SealApplicationType
 import com.example.domain.calculations.SealEnvironment
 import com.example.domain.calculations.SealFluidType
 import com.example.domain.calculations.SealSearchEngine
@@ -76,8 +77,21 @@ fun SealOperatingConditionsFormCard(
     onOptionalDChange: (String) -> Unit,
     optionalOuterDInput: String,
     onOptionalOuterDChange: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    selectedApplicationType: SealApplicationType = SealApplicationType.ROTARY_SHAFT,
+    onApplicationTypeChange: (SealApplicationType) -> Unit = {}
 ) {
+    val rpmParsed = SealSearchEngine.parseNumericInput(rpmInput)
+    val tempParsed = SealSearchEngine.parseNumericInput(tempInput)
+    val pressureParsed = SealSearchEngine.parseNumericInput(pressureInput)
+    val optDParsed = SealSearchEngine.parseNumericInput(optionalDInput)
+    val optOuterDParsed = SealSearchEngine.parseNumericInput(optionalOuterDInput)
+
+    val rpmInvalid = rpmInput.isNotBlank() && (rpmParsed == null || rpmParsed < 0.0)
+    val tempInvalid = tempInput.isNotBlank() && tempParsed == null
+    val pressureInvalid = pressureInput.isNotBlank() && (pressureParsed == null || pressureParsed < 0.0)
+    val optDInvalid = optionalDInput.isNotBlank() && (optDParsed == null || optDParsed <= 0.0)
+    val optOuterDInvalid = optionalOuterDInput.isNotBlank() && (optOuterDParsed == null || optOuterDParsed <= 0.0)
     KaplanMetallicCard(
         accentColor = KaplanOrangePrimary,
         cornerRadius = 14.dp,
@@ -104,6 +118,7 @@ fun SealOperatingConditionsFormCard(
                         onValueChange = onRpmChange,
                         label = "Mil Devri",
                         unitSuffix = "RPM",
+                        isError = rpmInvalid,
                         testTag = "seal_op_rpm",
                         modifier = Modifier.weight(1f)
                     )
@@ -112,6 +127,7 @@ fun SealOperatingConditionsFormCard(
                         onValueChange = onTempChange,
                         label = "Sıcaklık",
                         unitSuffix = "°C",
+                        isError = tempInvalid,
                         testTag = "seal_op_temp",
                         modifier = Modifier.weight(1f)
                     )
@@ -120,6 +136,7 @@ fun SealOperatingConditionsFormCard(
                         onValueChange = onPressureChange,
                         label = "Basınç",
                         unitSuffix = "bar",
+                        isError = pressureInvalid,
                         testTag = "seal_op_pressure",
                         modifier = Modifier.weight(1f)
                     )
@@ -132,6 +149,7 @@ fun SealOperatingConditionsFormCard(
                             onValueChange = onRpmChange,
                             label = "Mil Devri",
                             unitSuffix = "RPM",
+                            isError = rpmInvalid,
                             testTag = "seal_op_rpm",
                             modifier = mod
                         )
@@ -142,6 +160,7 @@ fun SealOperatingConditionsFormCard(
                             onValueChange = onTempChange,
                             label = "Sıcaklık",
                             unitSuffix = "°C",
+                            isError = tempInvalid,
                             testTag = "seal_op_temp",
                             modifier = mod
                         )
@@ -152,6 +171,7 @@ fun SealOperatingConditionsFormCard(
                     onValueChange = onPressureChange,
                     label = "Basınç",
                     unitSuffix = "bar",
+                    isError = pressureInvalid,
                     testTag = "seal_op_pressure",
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -164,6 +184,7 @@ fun SealOperatingConditionsFormCard(
                         onValueChange = onOptionalDChange,
                         label = "Opsiyonel d",
                         unitSuffix = "mm",
+                        isError = optDInvalid,
                         testTag = "seal_op_d",
                         modifier = mod
                     )
@@ -174,11 +195,32 @@ fun SealOperatingConditionsFormCard(
                         onValueChange = onOptionalOuterDChange,
                         label = "Opsiyonel D",
                         unitSuffix = "mm",
+                        isError = optOuterDInvalid,
                         testTag = "seal_op_outer_d",
                         modifier = mod
                     )
                 }
             )
+
+            // Application type selector
+            Text("Uygulama Tipi:", color = Color(0xFF9CA3AF), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(SealApplicationType.values()) { appType ->
+                    val sel = selectedApplicationType == appType
+                    FilterChip(
+                        selected = sel,
+                        onClick = { onApplicationTypeChange(appType) },
+                        label = { Text(appType.label, fontSize = 10.5.sp, fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = KaplanOrangePrimary,
+                            selectedLabelColor = Color(0xFF060709),
+                            containerColor = Color(0xFF17191F),
+                            labelColor = Color(0xFFD4D8DF)
+                        ),
+                        modifier = Modifier.testTag("seal_app_${appType.name}")
+                    )
+                }
+            }
 
             // Fluid selector
             Text("Çalışma Akışkanı:", color = Color(0xFF9CA3AF), fontSize = 11.sp, fontWeight = FontWeight.Bold)
@@ -327,6 +369,26 @@ fun SealMaterialReferenceDrawer(modifier: Modifier = Modifier) {
                             Text(text = "Uyumsuz: ${ref.incompatibleMedia}", color = KaplanWarningAmber, fontSize = 10.sp)
                             Text(text = "Kaynak: ${ref.sourceReference}", color = Color(0xFF7D8594), fontSize = 9.5.sp)
                         }
+                    }
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color(0xFF1F180D))
+                            .padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Text(
+                            text = "PU (Poliüretan) — Üretici verisi doğrulanmadı",
+                            color = KaplanWarningAmber,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 11.5.sp
+                        )
+                        Text(
+                            text = "Bağımsız PU keçe ürünü şu an doğrulanmış katalogda yer almamaktadır (yalnızca Corteco Combi SF kaset toz dudağında AU/Poliüretan yardımcı katmanı bulunur). Doğrulanmamış değer üretilmez.",
+                            color = Color(0xFFD4D8DF),
+                            fontSize = 10.sp
+                        )
                     }
                 }
             }

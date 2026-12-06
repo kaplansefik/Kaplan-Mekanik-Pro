@@ -483,7 +483,7 @@ fun KaplanNavigationDrawerSheet(
                                 Icon(
                                     imageVector = Icons.Default.Settings,
                                     contentDescription = null,
-                                    tint = Color(0xFFEAF0F7),
+                                    tint = KaplanMetallicSilver,
                                     modifier = Modifier.size(17.dp)
                                 )
                                 Spacer(modifier = Modifier.width(10.dp))

@@ -23,6 +23,11 @@ data class EngineeringMaterial(
     val heatTreatmentCondition: String, // e.g. "Normalleştirilmiş / Islah Edilmiş"
     val standardSource: String, // e.g. "DIN EN 10083-2, ASM Metals Handbook"
     val dataSourceReference: String = "", // Explicit published standard/handbook reference
+    val operatingTempRangeC: String = "-40 °C ile +120 °C arası", // Operating temperature range
+    val equivalenceWarningTr: String = "DIN EN / ISO / AISI / ASTM standartları arasındaki eşdeğerlikler yaklaşık karşılıktır; kimyasal ve mekanik toleranslar üretici sertifikasından doğrulanmalıdır.",
+    val verificationStatus: String = "Doğrulanmış", // "Doğrulanmış" / "Kısmi / Eksik"
+    val lastVerifiedDate: String = "2026-03",
+    val dataProvider: String = "DIN EN / ISO / ASM Metals Handbook",
     val unverifiedPropertyKeys: Set<String> = emptySet() // Properties not defined/verified in datasheet (never fabricated)
 ) {
     fun verifiedDensityOrNull(): Double? =

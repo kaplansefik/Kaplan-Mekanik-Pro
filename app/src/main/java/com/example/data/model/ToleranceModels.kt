@@ -17,7 +17,16 @@ data class ToleranceResult(
     val minClearanceMicrons: Double?,
     val maxInterferenceMicrons: Double?,
     val minInterferenceMicrons: Double?,
-    val explanation: String
+    val explanation: String,
+    val holeToleranceMicrons: Double = 0.0,
+    val shaftToleranceMicrons: Double = 0.0,
+    val holeGradeLabel: String = "",
+    val shaftGradeLabel: String = "",
+    val diameterRangeLabel: String = "",
+    val standardReference: String = "ISO 286-1:2010 / ISO 286-2:2010",
+    val isValid: Boolean = true,
+    val validationErrors: List<String> = emptyList(),
+    val warnings: List<String> = emptyList()
 )
 
 enum class FitType(val titleTr: String) {

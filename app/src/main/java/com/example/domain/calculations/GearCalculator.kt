@@ -38,6 +38,13 @@ data class SpurGearResult(
     val faceWidthRatio: Double,
     val estimatedBendingStressMpa: Double,
     val estimatedContactStressMpa: Double,
+    val materialName: String,
+    val allowableBendingStressMpa: Double,
+    val allowableContactStressMpa: Double,
+    val bendingSafetyFactorNf: Double,
+    val contactSafetyFactorNh: Double,
+    val materialWarning: String?,
+    val evaluationMethod: String,
     val formulaSteps: String
 )
 
@@ -70,10 +77,41 @@ data class HelicalGearResult(
     val hasUndercutRisk: Boolean,
     val estimatedBendingStressMpa: Double,
     val estimatedContactStressMpa: Double,
+    val materialName: String,
+    val allowableBendingStressMpa: Double,
+    val allowableContactStressMpa: Double,
+    val bendingSafetyFactorNf: Double,
+    val contactSafetyFactorNh: Double,
+    val materialWarning: String?,
+    val evaluationMethod: String,
     val formulaSteps: String
 )
 
+internal data class GearMaterialProps(
+    val allowableBendingMpa: Double,
+    val allowableContactMpa: Double,
+    val warning: String?
+)
+
 object GearCalculator {
+
+    private fun resolveMaterialProps(matName: String): GearMaterialProps {
+        val lower = matName.lowercase()
+        return when {
+            lower.contains("c45") || lower.contains("1.0503") || lower.contains("1.1191") ->
+                GearMaterialProps(220.0, 550.0, null)
+            lower.contains("16mncr5") || lower.contains("1.7131") ->
+                GearMaterialProps(350.0, 1100.0, null)
+            lower.contains("42crmo4") || lower.contains("1.7225") ->
+                GearMaterialProps(380.0, 950.0, null)
+            lower.contains("8620") || lower.contains("1.6523") ->
+                GearMaterialProps(320.0, 1050.0, null)
+            lower.contains("poliamid") || lower.contains("pa66") ->
+                GearMaterialProps(45.0, 90.0, "Dikkat: Poliamid malzeme plastik esaslıdır, yüksek sıcaklıkta yük kapasitesi düşer.")
+            else ->
+                GearMaterialProps(200.0, 500.0, "Uyarı: Seçilen malzeme (${matName}) için doğrulanmış özel dayanım verisi bulunamadı; standart karbon çeliği varsayılan değerleri (200/500 MPa) kullanılmıştır.")
+        }
+    }
 
     fun calculateSpurGear(
         module: Double,
@@ -83,7 +121,8 @@ object GearCalculator {
         inputPowerKw: Double,
         pressureAngleDeg: Double = 20.0,
         faceWidthMm: Double = 30.0,
-        efficiency: Double = 0.98
+        efficiency: Double = 0.98,
+        materialName: String = "C45 (1.0503)"
     ): SpurGearResult {
         val m = module.coerceAtLeast(0.1)
         val teeth1 = z1.coerceAtLeast(6)
@@ -128,7 +167,7 @@ object GearCalculator {
         val zMin = (2.0 / (sinAlpha * sinAlpha)).toInt()
         val hasUndercut = teeth1 < zMin
 
-        // 7. Diş Genişliği Oranı ve Ön Gerilme Değerlendirmesi
+        // 7. Diş Genişliği Oranı ve Ön Gerilme Değerlendirmeleri
         val psiM = b / m
         // Lewis form faktörü yaklaşık (20° standart): Y_F ≈ 0.154 - 0.912 / Z
         val yF = (0.154 - 0.912 / teeth1.toDouble()).coerceAtLeast(0.08)
@@ -137,6 +176,15 @@ object GearCalculator {
         // Hertzian temas gerilmesi ön tahmini (çelik-çelik, Ze ≈ 190 MPa^0.5)
         val ze = 189.8
         val sigmaH = ze * sqrt((ft * (i + 1.0)) / (b * d1 * i * sin(2.0 * alphaRad).coerceAtLeast(0.01)))
+
+        // 8. Malzeme ve Güvenlik Faktörleri
+        val matProps = resolveMaterialProps(materialName)
+        val allowableBending = matProps.allowableBendingMpa
+        val allowableContact = matProps.allowableContactMpa
+        val nf = if (sigmaF > 0.0) allowableBending / sigmaF else 999.0
+        val nh = if (sigmaH > 0.0) allowableContact / sigmaH else 999.0
+
+        val evalMethod = "Ön Değerlendirme (Lewis & Hertz yaklaşımları - ISO 6336-3 / AGMA 2001 ön inceleme)"
 
         val steps = buildString {
             appendLine("1. ÇAP VE GEOMETRİ HESAPLAMALARI:")
@@ -157,15 +205,26 @@ object GearCalculator {
             appendLine("   • Çevresel Çizgisel Hız: v = π·d₁·n₁ / 60000 = ${String.format("%.2f", v)} m/s")
             appendLine()
             appendLine("3. DİŞ KUVVETLERİ:")
-            appendLine("   • Teğetsel (Çevresel) Kuvvet: Ft = 2000 × T₁ / d₁ = ${String.format("%.1f", ft)} N")
-            appendLine("   • Radyal Kuvvet: Fr = Ft × tan(α) = ${String.format("%.1f", fr)} N (α = $alphaDeg°)")
-            appendLine("   • Normal Diş Yüzeyi Kuvveti: Fn = Ft / cos(α) = ${String.format("%.1f", fn)} N")
+            appendLine("   • Teğetsel Kuvvet: Ft = 2000 × T₁ / d₁ = ${String.format("%.1f", ft)} N")
+            appendLine("   • Radyal Kuvvet: Fr = Ft × tan(α) = ${String.format("%.1f", fr)} N")
+            appendLine("   • Normal Bileşke Kuvveti: Fn = Ft / cos(α) = ${String.format("%.1f", fn)} N")
             appendLine()
-            appendLine("4. DİZAYN VE MUKAVEMET KONTROLLERİ:")
+            appendLine("4. MUKAVEMET VE GÜVENLİK KONTROLLERİ:")
             appendLine("   • Alttan Kesilme Limiti: Zmin = 2/sin²($alphaDeg°) ≈ $zMin diş (Pinyon: $teeth1 diş -> ${if (hasUndercut) "DİKKAT: Alttan kesilme riski var!" else "Uygun, kesilme yok."})")
             appendLine("   • Diş Genişliği / Modül Oranı: b/m = ${String.format("%.1f", psiM)} (Tavsiye edilen aralık: 8 - 16)")
-            appendLine("   • Ön Diş Dibi Eğilme Gerilmesi (Lewis): σF ≈ ${String.format("%.1f", sigmaF)} MPa")
-            appendLine("   • Ön Yüzey Temas Gerilmesi (Hertz): σH ≈ ${String.format("%.1f", sigmaH)} MPa")
+            appendLine("   • Diş Dibi Eğilme Gerilmesi (Lewis): σF ≈ ${String.format("%.1f", sigmaF)} MPa")
+            appendLine("   • Yüzey Temas Gerilmesi (Hertz): σH ≈ ${String.format("%.1f", sigmaH)} MPa")
+            appendLine("   • Seçilen Malzeme: $materialName")
+            appendLine("   • İzin Verilen Eğilme Dayanımı (σ_FP): $allowableBending MPa")
+            appendLine("   • İzin Verilen Temas Dayanımı (σ_HP): $allowableContact MPa")
+            appendLine("   • Eğilme Emniyet Faktörü (n_F = σ_FP / σ_F): ${String.format("%.2f", nf)}")
+            appendLine("   • Temas Emniyet Faktörü (n_H = σ_HP / σ_H): ${String.format("%.2f", nh)}")
+            if (matProps.warning != null) {
+                appendLine("   • UYARI: ${matProps.warning}")
+            }
+            appendLine()
+            appendLine("5. HESAPLAMA YÖNTEMİ:")
+            appendLine("   • $evalMethod")
         }
 
         return SpurGearResult(
@@ -199,6 +258,13 @@ object GearCalculator {
             faceWidthRatio = psiM,
             estimatedBendingStressMpa = sigmaF,
             estimatedContactStressMpa = sigmaH,
+            materialName = materialName,
+            allowableBendingStressMpa = allowableBending,
+            allowableContactStressMpa = allowableContact,
+            bendingSafetyFactorNf = nf,
+            contactSafetyFactorNh = nh,
+            materialWarning = matProps.warning,
+            evaluationMethod = evalMethod,
             formulaSteps = steps
         )
     }
@@ -212,7 +278,8 @@ object GearCalculator {
         faceWidthMm: Double = 40.0,
         inputRpm: Double = 1450.0,
         inputPowerKw: Double = 7.5,
-        efficiency: Double = 0.98
+        efficiency: Double = 0.98,
+        materialName: String = "C45 (1.0503)"
     ): HelicalGearResult {
         val mn = normalModule.coerceAtLeast(0.1)
         val teeth1 = z1.coerceAtLeast(6)
@@ -271,8 +338,18 @@ object GearCalculator {
         // 9. Ön Gerilme Değerlendirmeleri
         val yF = (0.154 - 0.912 / zv1).coerceAtLeast(0.08)
         val sigmaF = (ft * yF) / (b * mn * cosBeta)
+
         val ze = 189.8
         val sigmaH = ze * sqrt((ft * (i + 1.0)) / (b * d1 * i * sin(2.0 * alphaTRad).coerceAtLeast(0.01)))
+
+        // 10. Malzeme ve Güvenlik Faktörleri
+        val matProps = resolveMaterialProps(materialName)
+        val allowableBending = matProps.allowableBendingMpa
+        val allowableContact = matProps.allowableContactMpa
+        val nf = if (sigmaF > 0.0) allowableBending / sigmaF else 999.0
+        val nh = if (sigmaH > 0.0) allowableContact / sigmaH else 999.0
+
+        val evalMethod = "Ön Değerlendirme (Helisel Lewis & Hertz - ISO 6336-3 / AGMA 2001 ön inceleme)"
 
         val steps = buildString {
             appendLine("1. ENİNE PARAMETRELER VE ÇAPLAR:")
@@ -297,11 +374,22 @@ object GearCalculator {
             appendLine("   • Radyal Kuvvet (Fr): Fr = Ft × tan(αt) = ${String.format("%.1f", fr)} N")
             appendLine("   • Normal Bileşke Kuvvet (Fn): Fn = Ft / (cos(αn)·cos(β)) = ${String.format("%.1f", fn)} N")
             appendLine()
-            appendLine("4. DİZAYN KONTROLLERİ:")
+            appendLine("4. MUKAVEMET VE GÜVENLİK KONTROLLERİ:")
             appendLine("   • Eşdeğer Sanal Diş Sayısı: Zv₁ = Z₁ / cos³(β) = ${String.format("%.1f", zv1)} (Kesilme sınırı ≈ 17)")
             appendLine("   • Alttan Kesilme Durumu: ${if (hasUndercut) "DİKKAT: Zv1 < 17, alttan kesilme riski var!" else "Uygun, kesilme yok."}")
-            appendLine("   • Ön Diş Dibi Eğilme Gerilmesi: σF ≈ ${String.format("%.1f", sigmaF)} MPa")
-            appendLine("   • Ön Temas Gerilmesi (Hertz): σH ≈ ${String.format("%.1f", sigmaH)} MPa")
+            appendLine("   • Diş Dibi Eğilme Gerilmesi: σF ≈ ${String.format("%.1f", sigmaF)} MPa")
+            appendLine("   • Yüzey Temas Gerilmesi (Hertz): σH ≈ ${String.format("%.1f", sigmaH)} MPa")
+            appendLine("   • Seçilen Malzeme: $materialName")
+            appendLine("   • İzin Verilen Eğilme Dayanımı (σ_FP): $allowableBending MPa")
+            appendLine("   • İzin Verilen Temas Dayanımı (σ_HP): $allowableContact MPa")
+            appendLine("   • Eğilme Emniyet Faktörü (n_F = σ_FP / σ_F): ${String.format("%.2f", nf)}")
+            appendLine("   • Temas Emniyet Faktörü (n_H = σ_HP / σ_H): ${String.format("%.2f", nh)}")
+            if (matProps.warning != null) {
+                appendLine("   • UYARI: ${matProps.warning}")
+            }
+            appendLine()
+            appendLine("5. HESAPLAMA YÖNTEMİ:")
+            appendLine("   • $evalMethod")
         }
 
         return HelicalGearResult(
@@ -333,6 +421,13 @@ object GearCalculator {
             hasUndercutRisk = hasUndercut,
             estimatedBendingStressMpa = sigmaF,
             estimatedContactStressMpa = sigmaH,
+            materialName = materialName,
+            allowableBendingStressMpa = allowableBending,
+            allowableContactStressMpa = allowableContact,
+            bendingSafetyFactorNf = nf,
+            contactSafetyFactorNh = nh,
+            materialWarning = matProps.warning,
+            evaluationMethod = evalMethod,
             formulaSteps = steps
         )
     }

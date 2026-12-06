@@ -135,17 +135,71 @@ fun GearScreen(
     var materialExpanded by remember { mutableStateOf(false) }
     var gearTypeDropdownExpanded by remember { mutableStateOf(false) }
 
-    val mVal = moduleStr.replace(",", ".").toDoubleOrNull() ?: 2.5
-    val z1Val = z1Str.toIntOrNull() ?: 24
-    val z2Val = z2Str.toIntOrNull() ?: 72
-    val bVal = faceWidthStr.replace(",", ".").toDoubleOrNull() ?: 20.0
-    val alphaVal = pressureAngleStr.replace(",", ".").toDoubleOrNull() ?: 20.0
-    val betaVal = helixAngleStr.replace(",", ".").toDoubleOrNull() ?: 0.0
-    val rpmVal = rpmStr.replace(",", ".").toDoubleOrNull() ?: 1450.0
-    val powerVal = powerKwStr.replace(",", ".").toDoubleOrNull() ?: 7.5
+    val parsedM = moduleStr.trim().replace(",", ".").toDoubleOrNull()
+    val parsedZ1 = z1Str.trim().toIntOrNull()
+    val parsedZ2 = z2Str.trim().toIntOrNull()
+    val parsedB = faceWidthStr.trim().replace(",", ".").toDoubleOrNull()
+    val parsedAlpha = pressureAngleStr.trim().replace(",", ".").toDoubleOrNull()
+    val parsedBeta = helixAngleStr.trim().replace(",", ".").toDoubleOrNull()
+    val parsedRpm = rpmStr.trim().replace(",", ".").toDoubleOrNull()
+    val parsedPower = powerKwStr.trim().replace(",", ".").toDoubleOrNull()
 
-    val gearRes = remember(mVal, z1Val, z2Val, bVal, alphaVal, betaVal, rpmVal, powerVal) {
-        if (betaVal > 0.1) {
+    val validationError: String? = when {
+        moduleStr.trim().isEmpty() -> "Modül (m) boş bırakılamaz."
+        parsedM == null || parsedM.isNaN() || parsedM.isInfinite() -> "Modül (m) geçerli bir sayı olmalıdır."
+        parsedM <= 0.0 -> "Modül (m) sıfırdan büyük pozitif bir sayı olmalıdır (m > 0)."
+
+        z1Str.trim().isEmpty() -> "Pinyon diş sayısı (Z1) boş bırakılamaz."
+        parsedZ1 == null -> "Pinyon diş sayısı (Z1) tam sayı olmalıdır (ondalıklı veya geçersiz karakter kabul edilmez)."
+        parsedZ1 < 6 -> "Pinyon diş sayısı (Z1) en az 6 olmalıdır."
+
+        z2Str.trim().isEmpty() -> "Çark diş sayısı (Z2) boş bırakılamaz."
+        parsedZ2 == null -> "Çark diş sayısı (Z2) tam sayı olmalıdır (ondalıklı veya geçersiz karakter kabul edilmez)."
+        parsedZ2 < 6 -> "Çark diş sayısı (Z2) en az 6 olmalıdır."
+
+        faceWidthStr.trim().isEmpty() -> "Diş genişliği (b) boş bırakılamaz."
+        parsedB == null || parsedB.isNaN() || parsedB.isInfinite() -> "Diş genişliği (b) geçerli bir sayı olmalıdır."
+        parsedB <= 0.0 -> "Diş genişliği (b) sıfırdan büyük pozitif bir sayı olmalıdır (b > 0)."
+
+        pressureAngleStr.trim().isEmpty() -> "Basınç açısı (α) boş bırakılamaz."
+        parsedAlpha == null || parsedAlpha.isNaN() || parsedAlpha.isInfinite() -> "Basınç açısı (α) geçerli bir sayı olmalıdır."
+        parsedAlpha < 10.0 || parsedAlpha > 35.0 -> "Basınç açısı (α) 10° ile 35° arasında olmalıdır."
+
+        helixAngleStr.trim().isEmpty() -> "Helis açısı (β) boş bırakılamaz."
+        parsedBeta == null || parsedBeta.isNaN() || parsedBeta.isInfinite() -> "Helis açısı (β) geçerli bir sayı olmalıdır."
+        parsedBeta < 0.0 || parsedBeta > 45.0 -> "Helis açısı (β) 0° ile 45° arasında olmalıdır."
+
+        isAdvancedMode && rpmStr.trim().isEmpty() -> "Giriş devri (n1) boş bırakılamaz."
+        isAdvancedMode && (parsedRpm == null || parsedRpm.isNaN() || parsedRpm.isInfinite() || parsedRpm <= 0.0) ->
+            "Giriş devri (n1) sıfırdan büyük pozitif bir sayı olmalıdır (n > 0)."
+
+        isAdvancedMode && powerKwStr.trim().isEmpty() -> "Giriş gücü (P) boş bırakılamaz."
+        isAdvancedMode && (parsedPower == null || parsedPower.isNaN() || parsedPower.isInfinite() || parsedPower <= 0.0) ->
+            "Giriş gücü (P) sıfırdan büyük pozitif bir sayı olmalıdır (P > 0)."
+
+        !isAdvancedMode && parsedRpm != null && (parsedRpm.isNaN() || parsedRpm.isInfinite() || parsedRpm <= 0.0) ->
+            "Giriş devri sıfırdan büyük pozitif bir sayı olmalıdır."
+        !isAdvancedMode && parsedPower != null && (parsedPower.isNaN() || parsedPower.isInfinite() || parsedPower <= 0.0) ->
+            "Giriş gücü sıfırdan büyük pozitif bir sayı olmalıdır."
+
+        else -> null
+    }
+
+    val isInputValid = validationError == null
+
+    val mVal = parsedM ?: 2.5
+    val z1Val = parsedZ1 ?: 24
+    val z2Val = parsedZ2 ?: 72
+    val bVal = parsedB ?: 20.0
+    val alphaVal = parsedAlpha ?: 20.0
+    val betaVal = parsedBeta ?: 0.0
+    val rpmVal = parsedRpm ?: 1450.0
+    val powerVal = parsedPower ?: 7.5
+
+    val gearRes = remember(isInputValid, mVal, z1Val, z2Val, bVal, alphaVal, betaVal, rpmVal, powerVal, materialName) {
+        if (!isInputValid) {
+            null
+        } else if (betaVal > 0.1) {
             GearCalculator.calculateHelicalGear(
                 normalModule = mVal,
                 z1 = z1Val,
@@ -154,7 +208,8 @@ fun GearScreen(
                 normalPressureAngleDeg = alphaVal,
                 faceWidthMm = bVal,
                 inputRpm = rpmVal,
-                inputPowerKw = powerVal
+                inputPowerKw = powerVal,
+                materialName = materialName
             )
         } else {
             GearCalculator.calculateSpurGear(
@@ -164,38 +219,94 @@ fun GearScreen(
                 inputRpm = rpmVal,
                 inputPowerKw = powerVal,
                 pressureAngleDeg = alphaVal,
-                faceWidthMm = bVal
+                faceWidthMm = bVal,
+                materialName = materialName
             )
         }
     }
 
-    val d1 = if (gearRes is SpurGearResult) gearRes.pitchDiameter1Mm else (gearRes as HelicalGearResult).pitchDiameter1Mm
-    val d2 = if (gearRes is SpurGearResult) gearRes.pitchDiameter2Mm else (gearRes as HelicalGearResult).pitchDiameter2Mm
-    val da1 = if (gearRes is SpurGearResult) gearRes.tipDiameter1Mm else (gearRes as HelicalGearResult).tipDiameter1Mm
-    val da2 = if (gearRes is SpurGearResult) gearRes.tipDiameter2Mm else (gearRes as HelicalGearResult).tipDiameter2Mm
-    val df1 = if (gearRes is SpurGearResult) gearRes.rootDiameter1Mm else d1 - 2.5 * mVal
-    val df2 = if (gearRes is SpurGearResult) gearRes.rootDiameter2Mm else d2 - 2.5 * mVal
-    val centerDist = if (gearRes is SpurGearResult) gearRes.centerDistanceMm else (gearRes as HelicalGearResult).centerDistanceMm
-    val toothH = if (gearRes is SpurGearResult) gearRes.toothHeightMm else 2.25 * mVal
-    val stepStr = if (gearRes is SpurGearResult) gearRes.formulaSteps else (gearRes as HelicalGearResult).formulaSteps
+    val d1 = when (gearRes) {
+        is SpurGearResult -> gearRes.pitchDiameter1Mm
+        is HelicalGearResult -> gearRes.pitchDiameter1Mm
+        else -> 0.0
+    }
+    val d2 = when (gearRes) {
+        is SpurGearResult -> gearRes.pitchDiameter2Mm
+        is HelicalGearResult -> gearRes.pitchDiameter2Mm
+        else -> 0.0
+    }
+    val da1 = when (gearRes) {
+        is SpurGearResult -> gearRes.tipDiameter1Mm
+        is HelicalGearResult -> gearRes.tipDiameter1Mm
+        else -> 0.0
+    }
+    val da2 = when (gearRes) {
+        is SpurGearResult -> gearRes.tipDiameter2Mm
+        is HelicalGearResult -> gearRes.tipDiameter2Mm
+        else -> 0.0
+    }
+    val df1 = when (gearRes) {
+        is SpurGearResult -> gearRes.rootDiameter1Mm
+        is HelicalGearResult -> d1 - 2.5 * mVal
+        else -> 0.0
+    }
+    val df2 = when (gearRes) {
+        is SpurGearResult -> gearRes.rootDiameter2Mm
+        is HelicalGearResult -> d2 - 2.5 * mVal
+        else -> 0.0
+    }
+    val centerDist = when (gearRes) {
+        is SpurGearResult -> gearRes.centerDistanceMm
+        is HelicalGearResult -> gearRes.centerDistanceMm
+        else -> 0.0
+    }
+    val toothH = when (gearRes) {
+        is SpurGearResult -> gearRes.toothHeightMm
+        is HelicalGearResult -> 2.25 * mVal
+        else -> 0.0
+    }
+    val stepStr = when (gearRes) {
+        is SpurGearResult -> gearRes.formulaSteps
+        is HelicalGearResult -> gearRes.formulaSteps
+        else -> "Geçersiz parametre girişi nedeniyle hesaplama adımları oluşturulamadı."
+    }
 
     val currentDrawParams = remember(gearRes, mVal, z1Val, z2Val, alphaVal, betaVal, bVal, d1, d2, da1, df1, centerDist) {
-        GearDrawingParams(
-            isHelical = betaVal > 0.1,
-            moduleMm = mVal,
-            z1 = z1Val,
-            z2 = z2Val,
-            pressureAngleDeg = alphaVal,
-            helixAngleDeg = betaVal,
-            faceWidthMm = bVal,
-            pitchDiameter1Mm = d1,
-            pitchDiameter2Mm = d2,
-            tipDiameter1Mm = da1,
-            tipDiameter2Mm = da2,
-            rootDiameter1Mm = df1,
-            rootDiameter2Mm = df2,
-            centerDistanceMm = centerDist
-        )
+        if (gearRes != null) {
+            GearDrawingParams(
+                isHelical = betaVal > 0.1,
+                moduleMm = mVal,
+                z1 = z1Val,
+                z2 = z2Val,
+                pressureAngleDeg = alphaVal,
+                helixAngleDeg = betaVal,
+                faceWidthMm = bVal,
+                pitchDiameter1Mm = d1,
+                pitchDiameter2Mm = d2,
+                tipDiameter1Mm = da1,
+                tipDiameter2Mm = da2,
+                rootDiameter1Mm = df1,
+                rootDiameter2Mm = df2,
+                centerDistanceMm = centerDist
+            )
+        } else {
+            GearDrawingParams(
+                isHelical = false,
+                moduleMm = 2.5,
+                z1 = 24,
+                z2 = 72,
+                pressureAngleDeg = 20.0,
+                helixAngleDeg = 0.0,
+                faceWidthMm = 20.0,
+                pitchDiameter1Mm = 60.0,
+                pitchDiameter2Mm = 180.0,
+                tipDiameter1Mm = 65.0,
+                tipDiameter2Mm = 185.0,
+                rootDiameter1Mm = 53.75,
+                rootDiameter2Mm = 173.75,
+                centerDistanceMm = 120.0
+            )
+        }
     }
 
     KaplanCarbonBackdrop(modifier = modifier) {
@@ -578,7 +689,35 @@ fun GearScreen(
                             }
                         }
 
-                        // 5. HESAPLA BUTONU (Neon Turuncu, Parlayan Büyük Buton)
+                        // 5. GİRİŞ HATA UYARISI (Varsa Kırmızı Bildirim Kartı)
+                        if (validationError != null) {
+                            item {
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = Color(0xFF261010),
+                                    border = BorderStroke(1.dp, Color(0xFFEF4444)),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 4.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "⚠️ $validationError",
+                                            color = Color(0xFFFCA5A5),
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // 6. HESAPLA BUTONU (Neon Turuncu, Parlayan Büyük Buton)
                         item {
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
@@ -588,12 +727,20 @@ fun GearScreen(
                                     .height(52.dp)
                                     .clip(RoundedCornerShape(12.dp))
                                     .clickable {
+                                        if (!isInputValid || gearRes == null) {
+                                            Toast.makeText(
+                                                context,
+                                                validationError ?: "Lütfen girdi parametrelerini kontrol ediniz.",
+                                                Toast.LENGTH_LONG
+                                            ).show()
+                                            return@clickable
+                                        }
                                         val calcEntity = CalculationEntity(
                                             title = "Dişli Hesaplama: m=$mVal, z1=$z1Val, z2=$z2Val",
                                             category = "Dişli",
-                                            inputSummary = "m=$mVal mm, z1=$z1Val, z2=$z2Val, b=$bVal mm, α=$alphaVal°, β=$betaVal°",
+                                            inputSummary = "m=$mVal mm, z1=$z1Val, z2=$z2Val, b=$bVal mm, α=$alphaVal°, β=$betaVal°, Malzeme=$materialName",
                                             resultSummary = "d1=${String.format(Locale.US, "%.2f", d1)} mm, da1=${String.format(Locale.US, "%.2f", da1)} mm, i=${String.format(Locale.US, "%.2f", z2Val.toDouble() / z1Val.toDouble())}",
-                                            formulaUsed = "d=m·Z, da=m·(Z+2), a=(d1+d2)/2",
+                                            formulaUsed = "d=m·Z, da=m·(Z+2), a=(d1+d2)/2, Lewis σF, Hertz σH",
                                             calculationSteps = stepStr
                                         )
                                         coroutineScope.launch {
@@ -637,12 +784,15 @@ fun GearScreen(
                             }
                         }
 
-                        // 6. HIZLI SONUÇLAR PANELİ (Referans görseldeki yeşil değerler + Dişli Çizimi)
+                        // 7. HIZLI SONUÇLAR PANELİ (Referans görseldeki yeşil değerler + Dişli Çizimi)
                         item {
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
                                 color = Color(0xFF111317),
-                                border = BorderStroke(1.2.dp, kaplanOrangeAccentBorderBrush(0.85f)),
+                                border = BorderStroke(
+                                    1.2.dp,
+                                    if (isInputValid) kaplanOrangeAccentBorderBrush(0.85f) else SolidColor(Color(0xFFEF4444).copy(alpha = 0.5f))
+                                ),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Column(modifier = Modifier.padding(14.dp)) {
@@ -650,12 +800,12 @@ fun GearScreen(
                                         Icon(
                                             imageVector = Icons.Default.ElectricBolt,
                                             contentDescription = null,
-                                            tint = KaplanOrangePrimary,
+                                            tint = if (isInputValid) KaplanOrangePrimary else Color(0xFFEF4444),
                                             modifier = Modifier.size(18.dp)
                                         )
                                         Spacer(modifier = Modifier.width(6.dp))
                                         Text(
-                                            text = "Hızlı Sonuçlar",
+                                            text = if (isInputValid) "Hızlı Sonuçlar" else "Hesaplama Bekleniyor",
                                             color = Color.White,
                                             fontWeight = FontWeight.Bold,
                                             fontSize = 14.sp
@@ -664,75 +814,84 @@ fun GearScreen(
 
                                     Spacer(modifier = Modifier.height(10.dp))
 
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        // Sol taraf: Ölçüler ve Yeşil Sonuçlar
-                                        Column(
-                                            modifier = Modifier.weight(1f),
-                                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    if (!isInputValid || gearRes == null) {
+                                        Text(
+                                            text = validationError ?: "Lütfen geçerli giriş değerleri giriniz.",
+                                            color = Color(0xFFFCA5A5),
+                                            fontSize = 12.5.sp,
+                                            fontWeight = FontWeight.Medium
+                                        )
+                                    } else {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                            verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            GearResultDetailRow(
-                                                label = "Bölüm Çapı (d)",
-                                                value = String.format(Locale.US, "%.2f", d1).replace(".", ",") + " mm"
-                                            )
-                                            GearResultDetailRow(
-                                                label = "Diş Üstü Çapı (da)",
-                                                value = String.format(Locale.US, "%.2f", da1).replace(".", ",") + " mm"
-                                            )
-                                            GearResultDetailRow(
-                                                label = "Diş Dibi Çapı (df)",
-                                                value = String.format(Locale.US, "%.2f", df1).replace(".", ",") + " mm"
-                                            )
-                                            GearResultDetailRow(
-                                                label = "Adım (p)",
-                                                value = String.format(Locale.US, "%.3f", Math.PI * mVal).replace(".", ",") + " mm"
-                                            )
-                                            GearResultDetailRow(
-                                                label = "Diş Yüksekliği (h)",
-                                                value = String.format(Locale.US, "%.3f", toothH).replace(".", ",") + " mm"
-                                            )
-                                            if (z2Val > 0) {
-                                                GearResultDetailRow(
-                                                    label = "Çark Diş (Z2: $z2Val)",
-                                                    value = "i = " + String.format(Locale.US, "%.2f", z2Val.toDouble() / z1Val.toDouble()).replace(".", ",")
-                                                )
-                                            }
-                                        }
-
-                                        // Sağ taraf: 3D Dişli Görseli + 2D Teknik Ölçülendirme Şeması
-                                        Column(
-                                            modifier = Modifier.width(120.dp),
-                                            horizontalAlignment = Alignment.CenterHorizontally,
-                                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                                        ) {
-                                            // 3D Dişli Çizimi
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(90.dp, 80.dp)
-                                                    .clip(RoundedCornerShape(8.dp))
-                                                    .background(Color(0xFF08090C))
-                                                    .border(1.dp, Color(0xFF2D3139), RoundedCornerShape(8.dp)),
-                                                contentAlignment = Alignment.Center
+                                            // Sol taraf: Ölçüler ve Yeşil Sonuçlar
+                                            Column(
+                                                modifier = Modifier.weight(1f),
+                                                verticalArrangement = Arrangement.spacedBy(6.dp)
                                             ) {
-                                                Canvas(modifier = Modifier.fillMaxSize().padding(6.dp)) {
-                                                    drawRealisticGearIllustration(mVal = mVal, zVal = z1Val)
+                                                GearResultDetailRow(
+                                                    label = "Bölüm Çapı (d)",
+                                                    value = String.format(Locale.US, "%.2f", d1).replace(".", ",") + " mm"
+                                                )
+                                                GearResultDetailRow(
+                                                    label = "Diş Üstü Çapı (da)",
+                                                    value = String.format(Locale.US, "%.2f", da1).replace(".", ",") + " mm"
+                                                )
+                                                GearResultDetailRow(
+                                                    label = "Diş Dibi Çapı (df)",
+                                                    value = String.format(Locale.US, "%.2f", df1).replace(".", ",") + " mm"
+                                                )
+                                                GearResultDetailRow(
+                                                    label = "Adım (p)",
+                                                    value = String.format(Locale.US, "%.3f", Math.PI * mVal).replace(".", ",") + " mm"
+                                                )
+                                                GearResultDetailRow(
+                                                    label = "Diş Yüksekliği (h)",
+                                                    value = String.format(Locale.US, "%.3f", toothH).replace(".", ",") + " mm"
+                                                )
+                                                if (z2Val > 0) {
+                                                    GearResultDetailRow(
+                                                        label = "Çark Diş (Z2: $z2Val)",
+                                                        value = "i = " + String.format(Locale.US, "%.2f", z2Val.toDouble() / z1Val.toDouble()).replace(".", ",")
+                                                    )
                                                 }
                                             }
 
-                                            // 2D Teknik Kesit ve Ölçülendirme Çizimi
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(90.dp, 60.dp)
-                                                    .clip(RoundedCornerShape(6.dp))
-                                                    .background(Color(0xFF08090C))
-                                                    .border(1.dp, Color(0xFF2D3139), RoundedCornerShape(6.dp)),
-                                                contentAlignment = Alignment.Center
+                                            // Sağ taraf: 3D Dişli Görseli + 2D Teknik Ölçülendirme Şeması
+                                            Column(
+                                                modifier = Modifier.width(120.dp),
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                verticalArrangement = Arrangement.spacedBy(6.dp)
                                             ) {
-                                                Canvas(modifier = Modifier.fillMaxSize().padding(4.dp)) {
-                                                    drawDimensionedGearSchematic()
+                                                // 3D Dişli Çizimi
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(90.dp, 80.dp)
+                                                        .clip(RoundedCornerShape(8.dp))
+                                                        .background(Color(0xFF08090C))
+                                                        .border(1.dp, Color(0xFF2D3139), RoundedCornerShape(8.dp)),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Canvas(modifier = Modifier.fillMaxSize().padding(6.dp)) {
+                                                        drawRealisticGearIllustration(mVal = mVal, zVal = z1Val)
+                                                    }
+                                                }
+
+                                                // 2D Teknik Kesit ve Ölçülendirme Çizimi
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(90.dp, 60.dp)
+                                                        .clip(RoundedCornerShape(6.dp))
+                                                        .background(Color(0xFF08090C))
+                                                        .border(1.dp, Color(0xFF2D3139), RoundedCornerShape(6.dp)),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Canvas(modifier = Modifier.fillMaxSize().padding(4.dp)) {
+                                                        drawDimensionedGearSchematic()
+                                                    }
                                                 }
                                             }
                                         }
@@ -740,7 +899,7 @@ fun GearScreen(
 
                                     Spacer(modifier = Modifier.height(14.dp))
 
-                                    // 7. ALT 3 BUTON (Favorilere Ekle, Paylaş, PDF Rapor)
+                                    // 8. ALT 3 BUTON (Favorilere Ekle, Paylaş, PDF Rapor)
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -792,15 +951,47 @@ fun GearScreen(
                                                 .height(42.dp)
                                                 .clip(RoundedCornerShape(8.dp))
                                                 .clickable {
+                                                    if (!isInputValid || gearRes == null) {
+                                                        Toast.makeText(context, "Rapor paylaşmak için geçerli parametreler giriniz.", Toast.LENGTH_SHORT).show()
+                                                        return@clickable
+                                                    }
+                                                    val ftVal = if (gearRes is SpurGearResult) gearRes.tangentialForceN else (gearRes as HelicalGearResult).tangentialForceFtN
+                                                    val sigFVal = if (gearRes is SpurGearResult) gearRes.estimatedBendingStressMpa else (gearRes as HelicalGearResult).estimatedBendingStressMpa
+                                                    val sigHVal = if (gearRes is SpurGearResult) gearRes.estimatedContactStressMpa else (gearRes as HelicalGearResult).estimatedContactStressMpa
+                                                    val nfVal = if (gearRes is SpurGearResult) gearRes.bendingSafetyFactorNf else (gearRes as HelicalGearResult).bendingSafetyFactorNf
+                                                    val nhVal = if (gearRes is SpurGearResult) gearRes.contactSafetyFactorNh else (gearRes as HelicalGearResult).contactSafetyFactorNh
+
                                                     PdfReportGenerator.generateAndShareReport(
                                                         context = context,
                                                         calculationTitle = "Dişli Hesaplama Raporu",
                                                         category = "Mekanik",
-                                                        inputs = listOf("Modül" to "$mVal mm", "Diş Sayısı" to "$z1Val", "Çark Diş" to "$z2Val"),
-                                                        formulas = listOf("d = m × Z", "da = m × (Z + 2)"),
+                                                        inputs = listOf(
+                                                            "Modül" to "$mVal mm",
+                                                            "Pinyon Diş (Z1)" to "$z1Val",
+                                                            "Çark Diş (Z2)" to "$z2Val",
+                                                            "Genişlik (b)" to "$bVal mm",
+                                                            "Basınç Açısı" to "$alphaVal°",
+                                                            "Helis Açısı" to "$betaVal°",
+                                                            "Malzeme" to materialName
+                                                        ),
+                                                        formulas = listOf(
+                                                            "d = m × Z",
+                                                            "da = m × (Z + 2)",
+                                                            "σF = Ft / (b · m · YF)",
+                                                            "σH = Ze · √(Ft · (i + 1) / (b · d1 · i · sin(2α)))"
+                                                        ),
                                                         steps = stepStr.lines(),
-                                                        results = listOf("Bölüm Çapı" to "${String.format(Locale.US, "%.2f", d1)} mm"),
-                                                        technicalNotes = "DIN 3960 standartlarına uygundur."
+                                                        results = listOf(
+                                                            "Pinyon Bölüm Çapı (d1)" to "${String.format(Locale.US, "%.2f", d1)} mm",
+                                                            "Çark Bölüm Çapı (d2)" to "${String.format(Locale.US, "%.2f", d2)} mm",
+                                                            "Eksen Mesafesi (a)" to "${String.format(Locale.US, "%.2f", centerDist)} mm",
+                                                            "Çevresel Kuvvet (Ft)" to "${String.format(Locale.US, "%.1f", ftVal)} N",
+                                                            "Diş Dibi Eğilme Gerilmesi (σF)" to "${String.format(Locale.US, "%.1f", sigFVal)} MPa",
+                                                            "Yüzey Temas Gerilmesi (σH)" to "${String.format(Locale.US, "%.1f", sigHVal)} MPa",
+                                                            "Eğilme Emniyet Katsayısı (nF)" to String.format(Locale.US, "%.2f", nfVal),
+                                                            "Temas Emniyet Katsayısı (nH)" to String.format(Locale.US, "%.2f", nhVal)
+                                                        ),
+                                                        technicalNotes = "DIN 3960 ve ISO 6336-3 / AGMA 2001 ön değerlendirme yaklaşımlarına uygundur."
                                                     )
                                                 }
                                         ) {
@@ -834,15 +1025,47 @@ fun GearScreen(
                                                 .height(42.dp)
                                                 .clip(RoundedCornerShape(8.dp))
                                                 .clickable {
+                                                    if (!isInputValid || gearRes == null) {
+                                                        Toast.makeText(context, "PDF raporu oluşturmak için geçerli parametreler giriniz.", Toast.LENGTH_SHORT).show()
+                                                        return@clickable
+                                                    }
+                                                    val ftVal = if (gearRes is SpurGearResult) gearRes.tangentialForceN else (gearRes as HelicalGearResult).tangentialForceFtN
+                                                    val sigFVal = if (gearRes is SpurGearResult) gearRes.estimatedBendingStressMpa else (gearRes as HelicalGearResult).estimatedBendingStressMpa
+                                                    val sigHVal = if (gearRes is SpurGearResult) gearRes.estimatedContactStressMpa else (gearRes as HelicalGearResult).estimatedContactStressMpa
+                                                    val nfVal = if (gearRes is SpurGearResult) gearRes.bendingSafetyFactorNf else (gearRes as HelicalGearResult).bendingSafetyFactorNf
+                                                    val nhVal = if (gearRes is SpurGearResult) gearRes.contactSafetyFactorNh else (gearRes as HelicalGearResult).contactSafetyFactorNh
+
                                                     val file = PdfReportGenerator.createPdfFile(
                                                         context = context,
                                                         calculationTitle = "Dişli Hesaplama Raporu",
                                                         category = "Mekanik",
-                                                        inputs = listOf("Modül" to "$mVal mm", "Diş Sayısı" to "$z1Val", "Çark Diş" to "$z2Val"),
-                                                        formulas = listOf("d = m × Z"),
+                                                        inputs = listOf(
+                                                            "Modül" to "$mVal mm",
+                                                            "Pinyon Diş (Z1)" to "$z1Val",
+                                                            "Çark Diş (Z2)" to "$z2Val",
+                                                            "Genişlik (b)" to "$bVal mm",
+                                                            "Basınç Açısı" to "$alphaVal°",
+                                                            "Helis Açısı" to "$betaVal°",
+                                                            "Malzeme" to materialName
+                                                        ),
+                                                        formulas = listOf(
+                                                            "d = m × Z",
+                                                            "da = m × (Z + 2)",
+                                                            "σF = Ft / (b · m · YF)",
+                                                            "σH = Ze · √(Ft · (i + 1) / (b · d1 · i · sin(2α)))"
+                                                        ),
                                                         steps = stepStr.lines(),
-                                                        results = listOf("Bölüm Çapı" to "${String.format(Locale.US, "%.2f", d1)} mm"),
-                                                        technicalNotes = "DIN 3960 standartlarına uygundur."
+                                                        results = listOf(
+                                                            "Pinyon Bölüm Çapı (d1)" to "${String.format(Locale.US, "%.2f", d1)} mm",
+                                                            "Çark Bölüm Çapı (d2)" to "${String.format(Locale.US, "%.2f", d2)} mm",
+                                                            "Eksen Mesafesi (a)" to "${String.format(Locale.US, "%.2f", centerDist)} mm",
+                                                            "Çevresel Kuvvet (Ft)" to "${String.format(Locale.US, "%.1f", ftVal)} N",
+                                                            "Diş Dibi Eğilme Gerilmesi (σF)" to "${String.format(Locale.US, "%.1f", sigFVal)} MPa",
+                                                            "Yüzey Temas Gerilmesi (σH)" to "${String.format(Locale.US, "%.1f", sigHVal)} MPa",
+                                                            "Eğilme Emniyet Katsayısı (nF)" to String.format(Locale.US, "%.2f", nfVal),
+                                                            "Temas Emniyet Katsayısı (nH)" to String.format(Locale.US, "%.2f", nhVal)
+                                                        ),
+                                                        technicalNotes = "DIN 3960 ve ISO 6336-3 / AGMA 2001 ön değerlendirme yaklaşımlarına uygundur."
                                                     )
                                                     if (file != null) {
                                                         Toast.makeText(context, "PDF Raporu oluşturuldu: ${file.name}", Toast.LENGTH_SHORT).show()
@@ -877,7 +1100,7 @@ fun GearScreen(
                 }
 
                 1 -> {
-                    // SONUÇ SEKMESİ (Ayrıntılı Analiz)
+                    // SONUÇ SEKMESİ (Ayrıntılı Geometri, Tork, Kuvvet, Mukavemet ve Güvenlik Analizi)
                     LazyColumn(
                         modifier = Modifier
                             .weight(1f)
@@ -886,38 +1109,105 @@ fun GearScreen(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         item {
-                            val itemsList = listOf(
-                                Pair("Pinyon Hatve Çapı (d₁)", "${String.format(Locale.US, "%.2f", d1)} mm"),
-                                Pair("Çark Hatve Çapı (d₂)", "${String.format(Locale.US, "%.2f", d2)} mm"),
-                                Pair("Diş Üstü Çapı (da₁)", "${String.format(Locale.US, "%.2f", da1)} mm"),
-                                Pair("Merkez Mesafesi (a)", "${String.format(Locale.US, "%.2f", centerDist)} mm"),
-                                Pair("Diş Yüksekliği (h)", "${String.format(Locale.US, "%.2f", toothH)} mm"),
-                                Pair("Çevrim Oranı (i)", String.format(Locale.US, "%.3f", z2Val.toDouble() / z1Val.toDouble()))
-                            )
-                            ResultCard(
-                                title = "Dişli Analiz ve Sonuç Raporu",
-                                primaryResultLabel = "Pinyon Hatve Çapı (d₁)",
-                                primaryResultValue = "${String.format(Locale.US, "%.2f", d1)} mm",
-                                items = itemsList,
-                                formulaSteps = stepStr,
-                                isSaved = isSaved,
-                                favoriteCategory = "Dişli",
-                                onSaveToHistory = {
-                                    coroutineScope.launch {
-                                        repository.save(
-                                            CalculationEntity(
-                                                title = "Dişli Hesaplama Sonucu",
-                                                category = "Dişli",
-                                                inputSummary = "m=$mVal, Z=$z1Val/$z2Val",
-                                                resultSummary = "d1=${String.format(Locale.US, "%.2f", d1)} mm",
-                                                calculationSteps = stepStr
-                                            )
+                            if (!isInputValid || gearRes == null) {
+                                KaplanMetallicCard(modifier = Modifier.fillMaxWidth()) {
+                                    Column(modifier = Modifier.padding(16.dp)) {
+                                        Text(
+                                            "Geçersiz Girdi Parametreleri",
+                                            color = Color(0xFFEF4444),
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 15.sp
                                         )
-                                        isSaved = true
-                                        Toast.makeText(context, "Kaydedildi", Toast.LENGTH_SHORT).show()
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        Text(
+                                            validationError ?: "Lütfen 'Hesaplama' sekmesinden parametreleri düzeltiniz.",
+                                            color = Color(0xFFFCA5A5),
+                                            fontSize = 13.sp
+                                        )
                                     }
                                 }
-                            )
+                            } else {
+                                val t1 = if (gearRes is SpurGearResult) gearRes.inputTorqueNm else (gearRes as HelicalGearResult).inputTorqueNm
+                                val t2 = if (gearRes is SpurGearResult) gearRes.outputTorqueNm else (gearRes as HelicalGearResult).outputTorqueNm
+                                val ft = if (gearRes is SpurGearResult) gearRes.tangentialForceN else (gearRes as HelicalGearResult).tangentialForceFtN
+                                val fr = if (gearRes is SpurGearResult) gearRes.radialForceN else (gearRes as HelicalGearResult).radialForceFrN
+                                val fn = if (gearRes is SpurGearResult) gearRes.normalForceN else (gearRes as HelicalGearResult).normalForceFnN
+                                val fa = if (gearRes is HelicalGearResult) gearRes.axialForceFaN else 0.0
+                                val sigmaF = if (gearRes is SpurGearResult) gearRes.estimatedBendingStressMpa else (gearRes as HelicalGearResult).estimatedBendingStressMpa
+                                val sigmaH = if (gearRes is SpurGearResult) gearRes.estimatedContactStressMpa else (gearRes as HelicalGearResult).estimatedContactStressMpa
+                                val allowableF = if (gearRes is SpurGearResult) gearRes.allowableBendingStressMpa else (gearRes as HelicalGearResult).allowableBendingStressMpa
+                                val allowableH = if (gearRes is SpurGearResult) gearRes.allowableContactStressMpa else (gearRes as HelicalGearResult).allowableContactStressMpa
+                                val nf = if (gearRes is SpurGearResult) gearRes.bendingSafetyFactorNf else (gearRes as HelicalGearResult).bendingSafetyFactorNf
+                                val nh = if (gearRes is SpurGearResult) gearRes.contactSafetyFactorNh else (gearRes as HelicalGearResult).contactSafetyFactorNh
+                                val matWarn = if (gearRes is SpurGearResult) gearRes.materialWarning else (gearRes as HelicalGearResult).materialWarning
+                                val evalMethod = if (gearRes is SpurGearResult) gearRes.evaluationMethod else (gearRes as HelicalGearResult).evaluationMethod
+                                val isSafe = nf >= 1.3 && nh >= 1.1
+
+                                val itemsList = mutableListOf(
+                                    // 1. Geometri
+                                    Pair("Pinyon Bölüm Çapı (d₁)", "${String.format(Locale.US, "%.2f", d1)} mm"),
+                                    Pair("Çark Bölüm Çapı (d₂)", "${String.format(Locale.US, "%.2f", d2)} mm"),
+                                    Pair("Pinyon Diş Üstü Çapı (da₁)", "${String.format(Locale.US, "%.2f", da1)} mm"),
+                                    Pair("Çark Diş Üstü Çapı (da₂)", "${String.format(Locale.US, "%.2f", da2)} mm"),
+                                    Pair("Pinyon Diş Dibi Çapı (df₁)", "${String.format(Locale.US, "%.2f", df1)} mm"),
+                                    Pair("Çark Diş Dibi Çapı (df₂)", "${String.format(Locale.US, "%.2f", df2)} mm"),
+                                    Pair("Eksenler Arası Mesafe (a)", "${String.format(Locale.US, "%.2f", centerDist)} mm"),
+                                    Pair("Diş Yüksekliği (h)", "${String.format(Locale.US, "%.2f", toothH)} mm"),
+                                    Pair("Çevrim Oranı (i)", String.format(Locale.US, "%.3f", z2Val.toDouble() / z1Val.toDouble())),
+                                    Pair("Çıkış Devri (n₂)", "${String.format(Locale.US, "%.1f", rpmVal / (z2Val.toDouble() / z1Val.toDouble()))} d/dk"),
+
+                                    // 2. Kuvvet ve Torklar
+                                    Pair("Giriş Torku (T₁)", "${String.format(Locale.US, "%.2f", t1)} N·m"),
+                                    Pair("Çıkış Torku (T₂)", "${String.format(Locale.US, "%.2f", t2)} N·m"),
+                                    Pair("Çevresel Kuvvet (Ft)", "${String.format(Locale.US, "%.1f", ft)} N"),
+                                    Pair("Radyal Kuvvet (Fr)", "${String.format(Locale.US, "%.1f", fr)} N"),
+                                    Pair("Bileşke Normal Kuvvet (Fn)", "${String.format(Locale.US, "%.1f", fn)} N")
+                                )
+                                if (betaVal > 0.1) {
+                                    itemsList.add(Pair("Eksenel Kuvvet (Fa)", "${String.format(Locale.US, "%.1f", fa)} N"))
+                                }
+
+                                // 3. Dayanım, Gerilme ve Emniyet
+                                itemsList.addAll(listOf(
+                                    Pair("Diş Dibi Eğilme Gerilmesi (σF)", "${String.format(Locale.US, "%.1f", sigmaF)} MPa"),
+                                    Pair("Yüzey Temas Gerilmesi (σH)", "${String.format(Locale.US, "%.1f", sigmaH)} MPa"),
+                                    Pair("Seçilen Malzeme", materialName),
+                                    Pair("İzin Verilen Eğilme Dayanımı (σ_FP)", "${String.format(Locale.US, "%.1f", allowableF)} MPa"),
+                                    Pair("İzin Verilen Temas Dayanımı (σ_HP)", "${String.format(Locale.US, "%.1f", allowableH)} MPa"),
+                                    Pair("Eğilme Emniyet Katsayısı (n_F)", String.format(Locale.US, "%.2f", nf)),
+                                    Pair("Temas Emniyet Katsayısı (n_H)", String.format(Locale.US, "%.2f", nh)),
+                                    Pair("Dayanım Değerlendirmesi", if (isSafe) "GÜVENLİ (n_F ≥ 1.3, n_H ≥ 1.1)" else "DİKKAT: Yetersiz Emniyet"),
+                                    Pair("Hesaplama Kapsamı", evalMethod)
+                                ))
+                                if (matWarn != null) {
+                                    itemsList.add(Pair("Malzeme Uyarısı", matWarn))
+                                }
+
+                                ResultCard(
+                                    title = "Dişli Mukavemet ve Dayanım Analiz Raporu",
+                                    primaryResultLabel = "Eğilme Emniyeti (n_F) / Temas Emniyeti (n_H)",
+                                    primaryResultValue = "${String.format(Locale.US, "%.2f", nf)} / ${String.format(Locale.US, "%.2f", nh)}",
+                                    items = itemsList,
+                                    formulaSteps = stepStr,
+                                    isSaved = isSaved,
+                                    favoriteCategory = "Dişli",
+                                    onSaveToHistory = {
+                                        coroutineScope.launch {
+                                            repository.save(
+                                                CalculationEntity(
+                                                    title = "Dişli Hesaplama Sonucu: m=$mVal, z1=$z1Val, z2=$z2Val",
+                                                    category = "Dişli",
+                                                    inputSummary = "m=$mVal, Z=$z1Val/$z2Val, Malzeme=$materialName",
+                                                    resultSummary = "d1=${String.format(Locale.US, "%.2f", d1)} mm, n_F=${String.format(Locale.US, "%.2f", nf)}, n_H=${String.format(Locale.US, "%.2f", nh)}",
+                                                    calculationSteps = stepStr
+                                                )
+                                            )
+                                            isSaved = true
+                                            Toast.makeText(context, "Kaydedildi", Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
+                                )
+                            }
                         }
                     }
                 }
@@ -975,7 +1265,7 @@ fun GearScreen(
                 }
 
                 3 -> {
-                    // STANDART SEKMESİ
+                    // STANDART SEKMESİ (ISO 6336 & AGMA 2001 Kapsamlı Mühendislik Bilgilendirmesi)
                     LazyColumn(
                         modifier = Modifier
                             .weight(1f)
@@ -987,17 +1277,48 @@ fun GearScreen(
                             KaplanMetallicCard(modifier = Modifier.fillMaxWidth()) {
                                 Column(modifier = Modifier.padding(14.dp)) {
                                     Text(
-                                        "İlgili Mühendislik Standartları",
+                                        "ISO 6336 & AGMA 2001 Mühendislik Standartları",
                                         color = KaplanOrangePrimary,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 14.sp
                                     )
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    Text("• DIN 3960: Silindirik dişliler için hesaplama kuralları", color = Color.White, fontSize = 12.sp)
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Text("• ISO 1328: Silindirik dişliler - ISO sistemi doğruluk toleransları", color = Color.White, fontSize = 12.sp)
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Text("• DIN 867: Silindirik dişliler için temel referans profil", color = Color.White, fontSize = 12.sp)
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    Text(
+                                        "• ISO 6336-1: Temel prensipler ve faktörler. KA uygulama faktörü, Kv dinamik yük faktörü, KHβ/KFβ boyuna yük dağılımı faktörleri ve KHα/KFα enine yük paylaşım faktörlerini tanımlar.",
+                                        color = Color.White,
+                                        fontSize = 12.sp
+                                    )
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Text(
+                                        "• ISO 6336-2: Yüzey dayanımı (Pitting/Çukurlaşma). Hertz temas teorisine dayanır; ZH bölge faktörü, ZE malzeme elastisite faktörü, Zε temas faktörü ve Zβ helis açısı faktörü ile temas gerilmesini (σH) hesaplar.",
+                                        color = Color.White,
+                                        fontSize = 12.sp
+                                    )
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Text(
+                                        "• ISO 6336-3: Diş dibi eğilme dayanımı. Diş kökü kırılmasını YF diş formu faktörü, YS gerilme yığılma düzeltmesi ve Yβ helis açısı faktörü ile diş dibi gerilmesini (σF) hesaplar.",
+                                        color = Color.White,
+                                        fontSize = 12.sp
+                                    )
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Text(
+                                        "• ISO 6336-5: Malzeme mukavemet sınırları. Malzemelerin nominal yorulma sınır değerlerini (σFlim ve σHlim) tanımlar.",
+                                        color = Color.White,
+                                        fontSize = 12.sp
+                                    )
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Text(
+                                        "• AGMA 2001-D04: Amerikan dişli standardı. J (eğilme) ve I (temas) geometri faktörleri, Ko aşırı yük, Kv dinamik ve Km yük dağılım faktörleri ile boyutlandırma yapar.",
+                                        color = Color.White,
+                                        fontSize = 12.sp
+                                    )
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    Text(
+                                        "⚠️ Yöntem Kapsamı: KAPLAN MEKANİK PRO mobil sürümünde ön boyutlandırma ve Lewis / Hertz analitik denklemleri kullanılır. Nihai sertifikasyonlu redüktör imalatında tam ISO 6336 katsayı hesabı önerilir.",
+                                        color = KaplanOrangePrimary,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
                                 }
                             }
                         }
@@ -1033,15 +1354,47 @@ fun GearScreen(
                                         .fillMaxWidth()
                                         .height(48.dp)
                                         .clickable {
+                                            if (!isInputValid || gearRes == null) {
+                                                Toast.makeText(context, "PDF Raporu için lütfen geçerli parametreler giriniz.", Toast.LENGTH_SHORT).show()
+                                                return@clickable
+                                            }
+                                            val ftVal = if (gearRes is SpurGearResult) gearRes.tangentialForceN else (gearRes as HelicalGearResult).tangentialForceFtN
+                                            val sigFVal = if (gearRes is SpurGearResult) gearRes.estimatedBendingStressMpa else (gearRes as HelicalGearResult).estimatedBendingStressMpa
+                                            val sigHVal = if (gearRes is SpurGearResult) gearRes.estimatedContactStressMpa else (gearRes as HelicalGearResult).estimatedContactStressMpa
+                                            val nfVal = if (gearRes is SpurGearResult) gearRes.bendingSafetyFactorNf else (gearRes as HelicalGearResult).bendingSafetyFactorNf
+                                            val nhVal = if (gearRes is SpurGearResult) gearRes.contactSafetyFactorNh else (gearRes as HelicalGearResult).contactSafetyFactorNh
+
                                             val file = PdfReportGenerator.createPdfFile(
                                                 context = context,
                                                 calculationTitle = "Dişli Hesaplama Raporu",
                                                 category = "Mekanik",
-                                                inputs = listOf("Modül" to "$mVal mm", "Diş Sayısı" to "$z1Val", "Çark Diş" to "$z2Val"),
-                                                formulas = listOf("d = m × Z"),
+                                                inputs = listOf(
+                                                    "Modül" to "$mVal mm",
+                                                    "Pinyon Diş (Z1)" to "$z1Val",
+                                                    "Çark Diş (Z2)" to "$z2Val",
+                                                    "Genişlik (b)" to "$bVal mm",
+                                                    "Basınç Açısı" to "$alphaVal°",
+                                                    "Helis Açısı" to "$betaVal°",
+                                                    "Malzeme" to materialName
+                                                ),
+                                                formulas = listOf(
+                                                    "d = m × Z",
+                                                    "da = m × (Z + 2)",
+                                                    "σF = Ft / (b · m · YF)",
+                                                    "σH = Ze · √(Ft · (i + 1) / (b · d1 · i · sin(2α)))"
+                                                ),
                                                 steps = stepStr.lines(),
-                                                results = listOf("Bölüm Çapı" to "${String.format(Locale.US, "%.2f", d1)} mm"),
-                                                technicalNotes = "DIN 3960 standartlarına uygundur."
+                                                results = listOf(
+                                                    "Pinyon Bölüm Çapı (d1)" to "${String.format(Locale.US, "%.2f", d1)} mm",
+                                                    "Çark Bölüm Çapı (d2)" to "${String.format(Locale.US, "%.2f", d2)} mm",
+                                                    "Eksen Mesafesi (a)" to "${String.format(Locale.US, "%.2f", centerDist)} mm",
+                                                    "Çevresel Kuvvet (Ft)" to "${String.format(Locale.US, "%.1f", ftVal)} N",
+                                                    "Diş Dibi Eğilme Gerilmesi (σF)" to "${String.format(Locale.US, "%.1f", sigFVal)} MPa",
+                                                    "Yüzey Temas Gerilmesi (σH)" to "${String.format(Locale.US, "%.1f", sigHVal)} MPa",
+                                                    "Eğilme Emniyet Katsayısı (nF)" to String.format(Locale.US, "%.2f", nfVal),
+                                                    "Temas Emniyet Katsayısı (nH)" to String.format(Locale.US, "%.2f", nhVal)
+                                                ),
+                                                technicalNotes = "DIN 3960 ve ISO 6336-3 / AGMA 2001 ön değerlendirme yaklaşımlarına uygundur."
                                             )
                                             if (file != null) {
                                                 Toast.makeText(context, "PDF Rapor oluşturuldu: ${file.name}", Toast.LENGTH_SHORT).show()

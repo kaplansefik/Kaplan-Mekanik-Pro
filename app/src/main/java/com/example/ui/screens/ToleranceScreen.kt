@@ -4,16 +4,26 @@ import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Error
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -40,17 +50,48 @@ import com.example.data.repository.CalculationRepository
 import com.example.domain.calculations.ToleranceCalculator
 import com.example.domain.history.HistoryPrefillBus
 import com.example.domain.pdf.PdfReportGenerator
+import com.example.ui.components.DisclaimerCard
 import com.example.ui.components.KaplanCarbonBackdrop
 import com.example.ui.components.KaplanMetallicCard
 import com.example.ui.components.KaplanNumberField
 import com.example.ui.components.KaplanTopAppBar
 import com.example.ui.components.LocalKaplanLayoutInfo
 import com.example.ui.components.ResponsiveCalculatorLayout
+import com.example.ui.components.ResponsiveTwoColumnPair
 import com.example.ui.components.ResultCard
+import com.example.ui.components.kaplanOutlinedFieldColors
+import com.example.ui.theme.KaplanErrorRed
 import com.example.ui.theme.KaplanMetallicGray
 import com.example.ui.theme.KaplanMetallicSilver
 import com.example.ui.theme.KaplanOrangePrimary
+import com.example.ui.theme.KaplanWarningAmber
 import kotlinx.coroutines.launch
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.roundToLong
+
+private fun parseStrictToleranceDouble(raw: String): Double? {
+    val normalized = raw.trim().replace(',', '.')
+    if (normalized.isEmpty()) return null
+    val parsed = normalized.toDoubleOrNull() ?: return null
+    return if (parsed.isNaN() || parsed.isInfinite()) null else parsed
+}
+
+private fun formatMicronNumber(value: Double): String {
+    val rounded = (value * 10.0).roundToLong() / 10.0
+    return if (abs(rounded % 1.0) < 1e-6) {
+        "${rounded.toLong()} µm"
+    } else {
+        "${String.format(Locale.US, "%.1f", rounded)} µm"
+    }
+}
+
+private fun formatMicronSignedValue(value: Double): String {
+    val rounded = (value * 10.0).roundToLong() / 10.0
+    if (abs(rounded) < 1e-6) return "0 µm"
+    val magnitude = formatMicronNumber(abs(rounded))
+    return if (rounded > 0.0) "+$magnitude" else "-$magnitude"
+}
 
 @Composable
 fun ToleranceScreen(
@@ -67,6 +108,10 @@ fun ToleranceScreen(
     var diameterInput by rememberSaveable { mutableStateOf(pMap["d"] ?: pMap["diameter_hint"] ?: "50") }
     var selectedHoleClass by rememberSaveable { mutableStateOf("H7") }
     var selectedShaftClass by rememberSaveable { mutableStateOf("g6") }
+    var useCustomClasses by rememberSaveable { mutableStateOf(false) }
+    var customHoleInput by rememberSaveable { mutableStateOf("H7") }
+    var customShaftInput by rememberSaveable { mutableStateOf("g6") }
+
     var holeExpanded by remember { mutableStateOf(false) }
     var shaftExpanded by remember { mutableStateOf(false) }
     var isSaved by remember { mutableStateOf(false) }
@@ -74,233 +119,412 @@ fun ToleranceScreen(
     val holeOptions = ToleranceClassCatalog.holeOptions
     val shaftOptions = ToleranceClassCatalog.shaftOptions
 
-    val diameter = diameterInput.toDoubleOrNull() ?: 50.0
-    val result = remember(diameter, selectedHoleClass, selectedShaftClass) {
-        ToleranceCalculator.calculateFit(diameter, selectedHoleClass, selectedShaftClass)
+    val activeHoleClass = if (useCustomClasses) customHoleInput else selectedHoleClass
+    val activeShaftClass = if (useCustomClasses) customShaftInput else selectedShaftClass
+
+    val parsedDiameter = parseStrictToleranceDouble(diameterInput)
+    val diameterInvalid = parsedDiameter == null || parsedDiameter <= 0.0 || parsedDiameter > ToleranceCalculator.MAX_DIAMETER_INCLUSIVE_MM
+    val customHoleInvalid = useCustomClasses && ToleranceCalculator.parseHoleClassStrict(customHoleInput) == null
+    val customShaftInvalid = useCustomClasses && ToleranceCalculator.parseShaftClassStrict(customShaftInput) == null
+
+    val uiErrors = buildList {
+        if (parsedDiameter == null) {
+            add("Nominal çap (Ø) geçerli bir sayı olmalıdır (virgül veya nokta kullanabilirsiniz).")
+        } else if (parsedDiameter <= 0.0) {
+            add("Nominal çap (Ø) sıfırdan büyük olmalıdır.")
+        } else if (parsedDiameter > ToleranceCalculator.MAX_DIAMETER_INCLUSIVE_MM) {
+            add("Nominal çap (Ø${String.format(Locale.US, "%.2f", parsedDiameter)} mm) doğrulanan ISO 286-1/2 tablo aralığı (0 < Ø ≤ 500 mm) dışındadır.")
+        }
     }
+
+    val calcResult = remember(parsedDiameter, activeHoleClass, activeShaftClass, uiErrors) {
+        if (parsedDiameter == null || uiErrors.isNotEmpty()) {
+            null
+        } else {
+            ToleranceCalculator.calculateFit(parsedDiameter, activeHoleClass, activeShaftClass)
+        }
+    }
+
+    val allErrors = if (calcResult != null && !calcResult.isValid) {
+        (uiErrors + calcResult.validationErrors).distinct()
+    } else {
+        uiErrors
+    }
+    val validResult = calcResult?.takeIf { it.isValid && allErrors.isEmpty() }
 
     KaplanCarbonBackdrop(modifier = modifier) {
         Column(modifier = Modifier.fillMaxSize()) {
-        KaplanTopAppBar(
-            title = "ISO 286 Tolerans & Geçme",
-            subtitle = "DELİK VE MİL GEÇME HESAPLAYICI",
-            canNavigateBack = true,
-            onNavigateBack = onNavigateBack
-        )
+            KaplanTopAppBar(
+                title = "ISO 286 Tolerans & Geçme",
+                subtitle = "DELİK VE MİL GEÇME HESAPLAYICI",
+                canNavigateBack = true,
+                onNavigateBack = onNavigateBack
+            )
 
-        ResponsiveCalculatorLayout(
-            leftWeight = 1f,
-            rightWeight = 1.05f,
-            leftContent = {
-                // Nominal Diameter Input
-                item(key = "nominal_diameter") {
-                    KaplanMetallicCard {
-                        Column(modifier = Modifier.padding(14.dp)) {
-                            Text(
-                                text = "Nominal Çap (Ø)",
-                                style = MaterialTheme.typography.titleSmall.copy(
-                                    color = Color.White,
-                                    fontWeight = FontWeight.Bold
+            ResponsiveCalculatorLayout(
+                leftWeight = 1f,
+                rightWeight = 1.05f,
+                leftContent = {
+                    // Nominal Diameter Input
+                    item(key = "nominal_diameter") {
+                        KaplanMetallicCard {
+                            Column(modifier = Modifier.padding(14.dp)) {
+                                Text(
+                                    text = "Nominal Çap (Ø)",
+                                    style = MaterialTheme.typography.titleSmall.copy(
+                                        color = Color.White,
+                                        fontWeight = FontWeight.Bold
+                                    )
                                 )
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            KaplanNumberField(
-                                value = diameterInput,
-                                onValueChange = {
-                                    diameterInput = it
-                                    isSaved = false
+                                Spacer(modifier = Modifier.height(4.dp))
+                                KaplanNumberField(
+                                    value = diameterInput,
+                                    onValueChange = {
+                                        diameterInput = it
+                                        isSaved = false
+                                    },
+                                    label = "Nominal Çap Değeri",
+                                    unitSuffix = "mm",
+                                    isError = diameterInvalid,
+                                    testTag = "input_nominal_diameter",
+                                    helperText = "ISO 286-1/2 doğrulanan aralık: 0 < Ø ≤ 500 mm"
+                                )
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "Özel ISO 286 Sınıfı Gir (A–U / a–u, IT01–IT18)",
+                                        color = Color(0xFFD1D5DB),
+                                        fontSize = 11.5.sp,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Switch(
+                                        checked = useCustomClasses,
+                                        onCheckedChange = { enabled ->
+                                            useCustomClasses = enabled
+                                            if (enabled) {
+                                                customHoleInput = selectedHoleClass
+                                                customShaftInput = selectedShaftClass
+                                            }
+                                            isSaved = false
+                                        },
+                                        colors = SwitchDefaults.colors(
+                                            checkedThumbColor = Color.Black,
+                                            checkedTrackColor = KaplanOrangePrimary
+                                        ),
+                                        modifier = Modifier.testTag("switch_custom_tolerance_class")
+                                    )
+                                }
+                                if (useCustomClasses) {
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    ResponsiveTwoColumnPair(
+                                        first = { mod ->
+                                            OutlinedTextField(
+                                                value = customHoleInput,
+                                                onValueChange = { customHoleInput = it; isSaved = false },
+                                                label = { Text("Delik (Büyük Harf: ör. H7, A11, P6)", fontSize = 11.sp) },
+                                                singleLine = true,
+                                                isError = customHoleInvalid,
+                                                colors = kaplanOutlinedFieldColors(KaplanOrangePrimary),
+                                                shape = RoundedCornerShape(10.dp),
+                                                modifier = mod
+                                                    .fillMaxWidth()
+                                                    .testTag("input_custom_hole_class")
+                                            )
+                                        },
+                                        second = { mod ->
+                                            OutlinedTextField(
+                                                value = customShaftInput,
+                                                onValueChange = { customShaftInput = it; isSaved = false },
+                                                label = { Text("Mil (Küçük Harf: ör. g6, c11, u7)", fontSize = 11.sp) },
+                                                singleLine = true,
+                                                isError = customShaftInvalid,
+                                                colors = kaplanOutlinedFieldColors(KaplanMetallicSilver),
+                                                shape = RoundedCornerShape(10.dp),
+                                                modifier = mod
+                                                    .fillMaxWidth()
+                                                    .testTag("input_custom_shaft_class")
+                                            )
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Hole Class Selector (ExposedDropdownMenuBox)
+                    if (!useCustomClasses) {
+                        item(key = "hole_tolerance") {
+                            ToleranceClassDropdownCard(
+                                title = "Delik Tolerans Sınıfı",
+                                selectedCode = selectedHoleClass,
+                                options = holeOptions,
+                                expanded = holeExpanded,
+                                onExpandedChange = { isOpen ->
+                                    holeExpanded = isOpen
+                                    if (isOpen) shaftExpanded = false
                                 },
-                                label = "Nominal Çap Değeri",
-                                unitSuffix = "mm",
-                                testTag = "input_nominal_diameter",
-                                helperText = "ISO 286 standart aralığı: 1 - 500 mm"
+                                isHole = true,
+                                nominalDiameter = validResult?.nominalDiameter ?: 0.0,
+                                upperDeviationMicrons = validResult?.holeEsMicrons ?: 0.0,
+                                lowerDeviationMicrons = validResult?.holeEiMicrons ?: 0.0,
+                                minLimitMm = validResult?.holeMinMm ?: 0.0,
+                                maxLimitMm = validResult?.holeMaxMm ?: 0.0,
+                                accentColor = KaplanOrangePrimary,
+                                dropdownTestTag = "dropdown_hole_tolerance",
+                                optionTagPrefix = "hole_option_",
+                                descriptionTestTag = "hole_tolerance_description",
+                                isCalculationValid = validResult != null,
+                                onOptionSelected = { option ->
+                                    selectedHoleClass = option.code
+                                    holeExpanded = false
+                                    isSaved = false
+                                }
+                            )
+                        }
+
+                        // Shaft Class Selector (ExposedDropdownMenuBox)
+                        item(key = "shaft_tolerance") {
+                            ToleranceClassDropdownCard(
+                                title = "Mil Tolerans Sınıfı",
+                                selectedCode = selectedShaftClass,
+                                options = shaftOptions,
+                                expanded = shaftExpanded,
+                                onExpandedChange = { isOpen ->
+                                    shaftExpanded = isOpen
+                                    if (isOpen) holeExpanded = false
+                                },
+                                isHole = false,
+                                nominalDiameter = validResult?.nominalDiameter ?: 0.0,
+                                upperDeviationMicrons = validResult?.shaftEsMicrons ?: 0.0,
+                                lowerDeviationMicrons = validResult?.shaftEiMicrons ?: 0.0,
+                                minLimitMm = validResult?.shaftMinMm ?: 0.0,
+                                maxLimitMm = validResult?.shaftMaxMm ?: 0.0,
+                                accentColor = KaplanMetallicSilver,
+                                dropdownTestTag = "dropdown_shaft_tolerance",
+                                optionTagPrefix = "shaft_option_",
+                                descriptionTestTag = "shaft_tolerance_description",
+                                isCalculationValid = validResult != null,
+                                onOptionSelected = { option ->
+                                    selectedShaftClass = option.code
+                                    shaftExpanded = false
+                                    isSaved = false
+                                }
                             )
                         }
                     }
-                }
-
-                // Hole Class Selector (ExposedDropdownMenuBox)
-                item(key = "hole_tolerance") {
-                    ToleranceClassDropdownCard(
-                        title = "Delik Tolerans Sınıfı",
-                        selectedCode = selectedHoleClass,
-                        options = holeOptions,
-                        expanded = holeExpanded,
-                        onExpandedChange = { isOpen ->
-                            holeExpanded = isOpen
-                            if (isOpen) shaftExpanded = false
-                        },
-                        isHole = true,
-                        nominalDiameter = result.nominalDiameter,
-                        upperDeviationMicrons = result.holeEsMicrons,
-                        lowerDeviationMicrons = result.holeEiMicrons,
-                        minLimitMm = result.holeMinMm,
-                        maxLimitMm = result.holeMaxMm,
-                        accentColor = KaplanOrangePrimary,
-                        dropdownTestTag = "dropdown_hole_tolerance",
-                        optionTagPrefix = "hole_option_",
-                        descriptionTestTag = "hole_tolerance_description",
-                        onOptionSelected = { option ->
-                            selectedHoleClass = option.code
-                            holeExpanded = false
-                            isSaved = false
+                },
+                rightContent = {
+                    if (allErrors.isNotEmpty() || validResult == null) {
+                        item(key = "tolerance_validation_error") {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = Color(0xFF261010),
+                                border = BorderStroke(1.2.dp, KaplanErrorRed),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 8.dp)
+                                    .testTag("tolerance_validation_error_card")
+                            ) {
+                                Column(modifier = Modifier.padding(14.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(
+                                            imageVector = Icons.Default.Error,
+                                            contentDescription = "Giriş Hatası",
+                                            tint = KaplanErrorRed,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(
+                                            text = "Geçersiz Girdi — Geçme Hesabı Durduruldu",
+                                            color = Color(0xFFFCA5A5),
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 14.sp
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    allErrors.forEach { err ->
+                                        Text(
+                                            text = "• $err",
+                                            color = Color(0xFFFECACA),
+                                            fontSize = 12.sp,
+                                            modifier = Modifier.padding(vertical = 2.dp)
+                                        )
+                                    }
+                                }
+                            }
                         }
-                    )
-                }
-
-                // Shaft Class Selector (ExposedDropdownMenuBox)
-                item(key = "shaft_tolerance") {
-                    ToleranceClassDropdownCard(
-                        title = "Mil Tolerans Sınıfı",
-                        selectedCode = selectedShaftClass,
-                        options = shaftOptions,
-                        expanded = shaftExpanded,
-                        onExpandedChange = { isOpen ->
-                            shaftExpanded = isOpen
-                            if (isOpen) holeExpanded = false
-                        },
-                        isHole = false,
-                        nominalDiameter = result.nominalDiameter,
-                        upperDeviationMicrons = result.shaftEsMicrons,
-                        lowerDeviationMicrons = result.shaftEiMicrons,
-                        minLimitMm = result.shaftMinMm,
-                        maxLimitMm = result.shaftMaxMm,
-                        accentColor = KaplanMetallicSilver,
-                        dropdownTestTag = "dropdown_shaft_tolerance",
-                        optionTagPrefix = "shaft_option_",
-                        descriptionTestTag = "shaft_tolerance_description",
-                        onOptionSelected = { option ->
-                            selectedShaftClass = option.code
-                            shaftExpanded = false
-                            isSaved = false
+                    } else {
+                        if (validResult.warnings.isNotEmpty()) {
+                            item(key = "tolerance_warnings") {
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = Color(0xFF241B0A),
+                                    border = BorderStroke(1.dp, KaplanWarningAmber),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 6.dp)
+                                        .testTag("tolerance_warning_card")
+                                ) {
+                                    Column(modifier = Modifier.padding(12.dp)) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(
+                                                imageVector = Icons.Default.Warning,
+                                                contentDescription = "Mühendislik Uyarısı",
+                                                tint = KaplanWarningAmber,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Text(
+                                                text = "Mühendislik Uyarıları",
+                                                color = KaplanWarningAmber,
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 13.sp
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        validResult.warnings.forEach { warn ->
+                                            Text(
+                                                text = "• $warn",
+                                                color = Color(0xFFFDE68A),
+                                                fontSize = 11.5.sp,
+                                                modifier = Modifier.padding(vertical = 1.5.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
-                    )
-                }
-            },
-            rightContent = {
 
-            // Visual Tolerance Band Canvas Diagram
-            item(key = "tolerance_diagram") {
-                KaplanMetallicCard(accentColor = KaplanOrangePrimary) {
-                    Column(modifier = Modifier.padding(14.dp)) {
-                        Text(
-                            text = "Tolerans Alanı Dağılımı (Diyagram)",
-                            style = MaterialTheme.typography.titleSmall.copy(
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold
-                            )
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = "Turuncu: Delik (${result.holeClass}), Gümüş: Mil (${result.shaftClass}), Kesikli: Sıfır Hattı (Ø${result.nominalDiameter})",
-                            style = MaterialTheme.typography.bodySmall.copy(
-                                color = KaplanMetallicGray,
-                                fontSize = 11.sp
-                            )
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
+                        // Visual Tolerance Band Canvas Diagram
+                        item(key = "tolerance_diagram") {
+                            KaplanMetallicCard(accentColor = KaplanOrangePrimary) {
+                                Column(modifier = Modifier.padding(14.dp)) {
+                                    Text(
+                                        text = "Tolerans Alanı Dağılımı (Diyagram)",
+                                        style = MaterialTheme.typography.titleSmall.copy(
+                                            color = Color.White,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    )
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text(
+                                        text = "Turuncu: Delik (${validResult.holeClass}), Gümüş: Mil (${validResult.shaftClass}), Kesikli: Sıfır Hattı (Ø${validResult.nominalDiameter})",
+                                        style = MaterialTheme.typography.bodySmall.copy(
+                                            color = KaplanMetallicGray,
+                                            fontSize = 11.sp
+                                        )
+                                    )
+                                    Spacer(modifier = Modifier.height(12.dp))
 
-                        ToleranceBandCanvas(
-                            holeEs = result.holeEsMicrons,
-                            holeEi = result.holeEiMicrons,
-                            shaftEs = result.shaftEsMicrons,
-                            shaftEi = result.shaftEiMicrons,
-                            fitType = result.fitType
-                        )
+                                    ToleranceBandCanvas(
+                                        holeEs = validResult.holeEsMicrons,
+                                        holeEi = validResult.holeEiMicrons,
+                                        shaftEs = validResult.shaftEsMicrons,
+                                        shaftEi = validResult.shaftEiMicrons,
+                                        fitType = validResult.fitType
+                                    )
+                                }
+                            }
+                        }
+
+                        // Results Card
+                        item(key = "tolerance_result_card") {
+                            val primaryLabel = when (validResult.fitType) {
+                                FitType.CLEARANCE -> "Maksimum Boşluk"
+                                FitType.TRANSITION -> "Maks Boşluk / Sıkılık"
+                                FitType.INTERFERENCE -> "Maksimum Sıkılık"
+                            }
+
+                            val primaryValue = when (validResult.fitType) {
+                                FitType.CLEARANCE -> formatMicronNumber(validResult.maxClearanceMicrons ?: 0.0)
+                                FitType.TRANSITION -> "${formatMicronNumber(validResult.maxClearanceMicrons ?: 0.0).removeSuffix(" µm")} / ${formatMicronNumber(validResult.maxInterferenceMicrons ?: 0.0)}"
+                                FitType.INTERFERENCE -> formatMicronNumber(validResult.maxInterferenceMicrons ?: 0.0)
+                            }
+
+                            val resultItems = listOf(
+                                Pair("Geçme Sınıfı", "Ø${validResult.nominalDiameter} ${validResult.holeClass}/${validResult.shaftClass}"),
+                                Pair("Geçme Türü", validResult.fitType.titleTr),
+                                Pair("Delik Tolerans Genişliği", "${validResult.holeGradeLabel} = ${formatMicronNumber(validResult.holeToleranceMicrons)}"),
+                                Pair("Delik Sapmaları (ES / EI)", "${formatMicronSignedValue(validResult.holeEsMicrons)} / ${formatMicronSignedValue(validResult.holeEiMicrons)}"),
+                                Pair("Delik Limitleri (Min / Maks)", "${String.format(Locale.US, "%.4f", validResult.holeMinMm)} ... ${String.format(Locale.US, "%.4f", validResult.holeMaxMm)} mm"),
+                                Pair("Mil Tolerans Genişliği", "${validResult.shaftGradeLabel} = ${formatMicronNumber(validResult.shaftToleranceMicrons)}"),
+                                Pair("Mil Sapmaları (es / ei)", "${formatMicronSignedValue(validResult.shaftEsMicrons)} / ${formatMicronSignedValue(validResult.shaftEiMicrons)}"),
+                                Pair("Mil Limitleri (Min / Maks)", "${String.format(Locale.US, "%.4f", validResult.shaftMinMm)} ... ${String.format(Locale.US, "%.4f", validResult.shaftMaxMm)} mm"),
+                                Pair("Minimum Boşluk", validResult.minClearanceMicrons?.let { formatMicronNumber(it) } ?: "—"),
+                                Pair("Maksimum Boşluk", validResult.maxClearanceMicrons?.let { formatMicronNumber(it) } ?: "—"),
+                                Pair("Minimum Sıkılık", validResult.minInterferenceMicrons?.let { formatMicronNumber(it) } ?: "—"),
+                                Pair("Maksimum Sıkılık", validResult.maxInterferenceMicrons?.let { formatMicronNumber(it) } ?: "—"),
+                                Pair("ISO Tablo & Ölçü Aralığı", validResult.standardReference)
+                            )
+
+                            val steps = buildString {
+                                appendLine("1. Standart: ${validResult.standardReference}")
+                                appendLine("2. Nominal Çap: D = ${validResult.nominalDiameter} mm")
+                                appendLine("3. Delik (${validResult.holeClass}, ${validResult.holeGradeLabel} = ${formatMicronNumber(validResult.holeToleranceMicrons)}): ES = ${formatMicronSignedValue(validResult.holeEsMicrons)}, EI = ${formatMicronSignedValue(validResult.holeEiMicrons)}")
+                                appendLine("   Delik Ölçüleri: D_min = ${String.format(Locale.US, "%.4f", validResult.holeMinMm)} mm, D_max = ${String.format(Locale.US, "%.4f", validResult.holeMaxMm)} mm")
+                                appendLine("4. Mil (${validResult.shaftClass}, ${validResult.shaftGradeLabel} = ${formatMicronNumber(validResult.shaftToleranceMicrons)}): es = ${formatMicronSignedValue(validResult.shaftEsMicrons)}, ei = ${formatMicronSignedValue(validResult.shaftEiMicrons)}")
+                                appendLine("   Mil Ölçüleri: d_min = ${String.format(Locale.US, "%.4f", validResult.shaftMinMm)} mm, d_max = ${String.format(Locale.US, "%.4f", validResult.shaftMaxMm)} mm")
+                                appendLine("5. Geçme Değerlendirmesi: ${validResult.explanation}")
+                            }
+
+                            ResultCard(
+                                title = "ISO 286 Geçme Sonuçları",
+                                primaryResultLabel = primaryLabel,
+                                primaryResultValue = primaryValue,
+                                items = resultItems,
+                                formulaSteps = steps,
+                                isSaved = isSaved,
+                                favoriteCategory = "Tolerans",
+                                onSaveToHistory = {
+                                    coroutineScope.launch {
+                                        repository.save(
+                                            CalculationEntity(
+                                                title = "ISO 286: Ø${validResult.nominalDiameter} ${validResult.holeClass}/${validResult.shaftClass}",
+                                                category = "Tolerans",
+                                                inputSummary = "Ø = ${validResult.nominalDiameter} mm, Delik = ${validResult.holeClass}, Mil = ${validResult.shaftClass}",
+                                                resultSummary = "${validResult.fitType.titleTr}: $primaryValue",
+                                                formulaUsed = "ES=${validResult.holeEsMicrons}µm, EI=${validResult.holeEiMicrons}µm, es=${validResult.shaftEsMicrons}µm, ei=${validResult.shaftEiMicrons}µm",
+                                                calculationSteps = steps
+                                            )
+                                        )
+                                        isSaved = true
+                                        Toast.makeText(context, "Hesaplama geçmişe kaydedildi", Toast.LENGTH_SHORT).show()
+                                    }
+                                },
+                                onGeneratePdf = {
+                                    PdfReportGenerator.generateAndShareReport(
+                                        context = context,
+                                        calculationTitle = "ISO 286 Tolerans: Ø${validResult.nominalDiameter} ${validResult.holeClass}/${validResult.shaftClass}",
+                                        category = "Tolerans ve Montaj",
+                                        inputs = listOf(
+                                            Pair("Nominal Çap (Ø)", "${validResult.nominalDiameter} mm"),
+                                            Pair("Delik Tolerans Sınıfı", validResult.holeClass),
+                                            Pair("Mil Tolerans Sınıfı", validResult.shaftClass),
+                                            Pair("ISO Ölçü Aralığı", validResult.diameterRangeLabel)
+                                        ),
+                                        formulas = listOf(
+                                            "ISO 286-1:2010 Tablo 1 (IT01..IT18) ve Tablo 2/3 (Temel Sapmalar)",
+                                            "Boşluk = Delik - Mil (Maks Boşluk = ES - ei, Min Boşluk = EI - es)",
+                                            "Sıkılık = Mil - Delik (Maks Sıkılık = es - EI, Min Sıkılık = ei - ES)"
+                                        ),
+                                        steps = steps.lines(),
+                                        results = resultItems,
+                                        technicalNotes = validResult.explanation
+                                    )
+                                }
+                            )
+                        }
+
+                        item(key = "tolerance_disclaimer") {
+                            DisclaimerCard()
+                        }
                     }
                 }
-            }
-
-            // Results Card
-            item {
-                val fitColor = when (result.fitType) {
-                    FitType.CLEARANCE -> "Boşluklu Geçme"
-                    FitType.TRANSITION -> "Ara Geçme"
-                    FitType.INTERFERENCE -> "Sıkı Geçme"
-                }
-
-                val primaryLabel = when (result.fitType) {
-                    FitType.CLEARANCE -> "Maksimum Boşluk"
-                    FitType.TRANSITION -> "Maks Boşluk / Sıkılık"
-                    FitType.INTERFERENCE -> "Maksimum Sıkılık"
-                }
-
-                val primaryValue = when (result.fitType) {
-                    FitType.CLEARANCE -> "${result.maxClearanceMicrons?.toInt() ?: 0} µm"
-                    FitType.TRANSITION -> "${result.maxClearanceMicrons?.toInt() ?: 0} / ${result.maxInterferenceMicrons?.toInt() ?: 0} µm"
-                    FitType.INTERFERENCE -> "${result.maxInterferenceMicrons?.toInt() ?: 0} µm"
-                }
-
-                val resultItems = listOf(
-                    Pair("Geçme Sınıfı", "Ø${result.nominalDiameter} ${result.holeClass}/${result.shaftClass}"),
-                    Pair("Geçme Türü", result.fitType.titleTr),
-                    Pair("Delik Sapmaları (ES / EI)", "+${result.holeEsMicrons.toInt()} / ${if (result.holeEiMicrons >= 0) "+${result.holeEiMicrons.toInt()}" else result.holeEiMicrons.toInt()} µm"),
-                    Pair("Delik Limitleri", "${String.format("%.3f", result.holeMinMm)} ... ${String.format("%.3f", result.holeMaxMm)} mm"),
-                    Pair("Mil Sapmaları (es / ei)", "${if (result.shaftEsMicrons >= 0) "+${result.shaftEsMicrons.toInt()}" else result.shaftEsMicrons.toInt()} / ${result.shaftEiMicrons.toInt()} µm"),
-                    Pair("Mil Limitleri", "${String.format("%.3f", result.shaftMinMm)} ... ${String.format("%.3f", result.shaftMaxMm)} mm"),
-                    if (result.minClearanceMicrons != null && result.minClearanceMicrons >= 0)
-                        Pair("Minimum Boşluk", "${result.minClearanceMicrons.toInt()} µm")
-                    else
-                        Pair("Minimum Sıkılık", "${result.minInterferenceMicrons?.toInt() ?: 0} µm")
-                )
-
-                val steps = buildString {
-                    appendLine("1. Standart: ISO 286-1 ve ISO 286-2")
-                    appendLine("2. Nominal Çap: D = ${result.nominalDiameter} mm")
-                    appendLine("3. Delik (${result.holeClass}): Üst Sapma ES = +${result.holeEsMicrons} µm, Alt Sapma EI = +${result.holeEiMicrons} µm")
-                    appendLine("   Delik Ölçüleri: D_min = ${String.format("%.3f", result.holeMinMm)} mm, D_max = ${String.format("%.3f", result.holeMaxMm)} mm")
-                    appendLine("4. Mil (${result.shaftClass}): Üst Sapma es = ${result.shaftEsMicrons} µm, Alt Sapma ei = ${result.shaftEiMicrons} µm")
-                    appendLine("   Mil Ölçüleri: d_min = ${String.format("%.3f", result.shaftMinMm)} mm, d_max = ${String.format("%.3f", result.shaftMaxMm)} mm")
-                    appendLine("5. Geçme Değerlendirmesi: ${result.explanation}")
-                }
-
-                ResultCard(
-                    title = "ISO 286 Geçme Sonuçları",
-                    primaryResultLabel = primaryLabel,
-                    primaryResultValue = primaryValue,
-                    items = resultItems,
-                    formulaSteps = steps,
-                    isSaved = isSaved,
-                    onSaveToHistory = {
-                        coroutineScope.launch {
-                            repository.save(
-                                CalculationEntity(
-                                    title = "ISO 286: Ø${result.nominalDiameter} ${result.holeClass}/${result.shaftClass}",
-                                    category = "Tolerans",
-                                    inputSummary = "Ø = ${result.nominalDiameter} mm, Delik = ${result.holeClass}, Mil = ${result.shaftClass}",
-                                    resultSummary = "${result.fitType.titleTr}: $primaryValue",
-                                    formulaUsed = "ES=${result.holeEsMicrons}µm, EI=${result.holeEiMicrons}µm, es=${result.shaftEsMicrons}µm, ei=${result.shaftEiMicrons}µm",
-                                    calculationSteps = steps
-                                )
-                            )
-                            isSaved = true
-                            Toast.makeText(context, "Hesaplama geçmişe kaydedildi", Toast.LENGTH_SHORT).show()
-                        }
-                    },
-                    onGeneratePdf = {
-                        PdfReportGenerator.generateAndShareReport(
-                            context = context,
-                            calculationTitle = "ISO 286 Tolerans: Ø${result.nominalDiameter} ${result.holeClass}/${result.shaftClass}",
-                            category = "Tolerans ve Montaj",
-                            inputs = listOf(
-                                Pair("Nominal Çap (Ø)", "${result.nominalDiameter} mm"),
-                                Pair("Delik Tolerans Sınıfı", result.holeClass),
-                                Pair("Mil Tolerans Sınıfı", result.shaftClass)
-                            ),
-                            formulas = listOf(
-                                "ISO 286 Standart Tolerans Ünitesi: i = 0.45 · D^(1/3) + 0.001 · D (µm)",
-                                "Boşluk = Delik - Mil (Maks Boşluk = ES - ei, Min Boşluk = EI - es)",
-                                "Sıkılık = Mil - Delik (Maks Sıkılık = es - EI, Min Sıkılık = ei - ES)"
-                            ),
-                            steps = steps.lines(),
-                            results = resultItems,
-                            technicalNotes = result.explanation
-                        )
-                    }
-                )
-            }
-        }
-        )
+            )
         }
     }
 }
@@ -339,10 +563,10 @@ fun ToleranceBandCanvas(
 
         // Find max range in microns to scale graph
         val maxMicron = maxOf(
-            kotlin.math.abs(holeEs),
-            kotlin.math.abs(holeEi),
-            kotlin.math.abs(shaftEs),
-            kotlin.math.abs(shaftEi),
+            abs(holeEs),
+            abs(holeEi),
+            abs(shaftEs),
+            abs(shaftEi),
             30.0
         )
         val scale = (centerY * 0.75f) / maxMicron.toFloat()
@@ -356,7 +580,7 @@ fun ToleranceBandCanvas(
         drawRoundRect(
             color = Color(0xFFFF8A00),
             topLeft = Offset(holeX - (bandWidth / 2f), minOf(holeTopY, holeBottomY)),
-            size = Size(bandWidth, kotlin.math.abs(holeTopY - holeBottomY).coerceAtLeast(4f)),
+            size = Size(bandWidth, abs(holeTopY - holeBottomY).coerceAtLeast(4f)),
             cornerRadius = CornerRadius(4f, 4f)
         )
 
@@ -368,7 +592,7 @@ fun ToleranceBandCanvas(
         drawRoundRect(
             color = Color(0xFFD4D8DF),
             topLeft = Offset(shaftX - (bandWidth / 2f), minOf(shaftTopY, shaftBottomY)),
-            size = Size(bandWidth, kotlin.math.abs(shaftTopY - shaftBottomY).coerceAtLeast(4f)),
+            size = Size(bandWidth, abs(shaftTopY - shaftBottomY).coerceAtLeast(4f)),
             cornerRadius = CornerRadius(4f, 4f)
         )
     }

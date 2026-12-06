@@ -430,7 +430,7 @@ fun UnitConverterScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(Color(0xFF0B0D11))
+                                .background(Color(0xFF0B0C0F))
                                 .border(1.dp, KaplanBorderGray, RoundedCornerShape(10.dp))
                                 .padding(14.dp)
                         ) {

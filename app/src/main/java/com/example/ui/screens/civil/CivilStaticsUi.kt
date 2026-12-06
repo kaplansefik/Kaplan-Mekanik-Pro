@@ -488,7 +488,7 @@ private fun DiagramCanvasPanel(
 ) {
     Box(
         modifier = modifier
-            .background(Color(0xFF0B0D11), RoundedCornerShape(8.dp))
+            .background(Color(0xFF0B0C0F), RoundedCornerShape(8.dp))
             .padding(horizontal = 8.dp, vertical = 6.dp)
     ) {
         Canvas(modifier = Modifier.fillMaxWidth().height(120.dp)) {

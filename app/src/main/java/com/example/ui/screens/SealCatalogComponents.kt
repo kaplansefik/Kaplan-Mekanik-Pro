@@ -291,13 +291,13 @@ fun SealResultCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                SealMiniMetric("Ölçü (d×D×b)", "${fmtSeal(seal.innerDiameterMm)}×${fmtSeal(seal.outerDiameterMm)}×${fmtSeal(seal.widthMm)}")
+                SealMiniMetric("Ölçü (d×D×b)", "${fmtSeal(seal.innerDiameterMm)}×${fmtSeal(seal.outerDiameterMm)}×${fmtSeal(seal.widthMm)} mm")
                 SealMiniMetric("Malzeme", seal.material)
                 SealMiniMetric(
                     "Sıcaklık",
                     if (seal.minTempC != null && seal.maxTempC != null) {
                         "${seal.minTempC.toInt()}..+${seal.maxTempC.toInt()}°C"
-                    } else "Belirtilmemiş"
+                    } else "Veri doğrulanmadı"
                 )
             }
 
@@ -391,12 +391,12 @@ fun SealDetailDialog(
     val tempText = if (seal.minTempC != null && seal.maxTempC != null) {
         "${seal.minTempC.toInt()} °C ile +${seal.maxTempC.toInt()} °C"
     } else {
-        "Üretici dokümanında sabit sınır belirtilmemiş"
+        "Üretici verisi doğrulanmadı"
     }
     val pressureText = seal.maxPressureBar?.let { "Maks. ${fmtSeal(it)} bar" }
-        ?: "Üretici p×v diyagramına bağlı (teyit gerektirir)"
+        ?: "Üretici verisi doğrulanmadı (p×v diyagramına bağlı)"
     val speedText = seal.maxSpeedMps?.let { "Maks. ${fmtSeal(it)} m/s" }
-        ?: "Üretici p×v diyagramına bağlı (teyit gerektirir)"
+        ?: "Üretici verisi doğrulanmadı (p×v diyagramına bağlı)"
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -464,6 +464,7 @@ fun SealDetailDialog(
                             SealDetailRow("Ürün Kodu", seal.code)
                             SealDetailRow("Üretici Marka", seal.manufacturer)
                             SealDetailRow("Seri / Profil", seal.series)
+                            SealDetailRow("Keçe Türü", seal.sealType)
                             SealDetailRow("Ölçüler (d × D × b)", "${fmtSeal(seal.innerDiameterMm)} × ${fmtSeal(seal.outerDiameterMm)} × ${fmtSeal(seal.widthMm)} mm")
                             SealDetailRow("Malzeme", "${seal.material} (${seal.materialCompoundCode})")
                             SealDetailRow("Dudak Yapısı", seal.lipType)
@@ -636,16 +637,16 @@ fun SealComparisonDialog(
                             "Sıcaklık Sınırı",
                             seals.map {
                                 if (it.minTempC != null && it.maxTempC != null) "${it.minTempC.toInt()}..+${it.maxTempC.toInt()} °C"
-                                else "Belirtilmemiş"
+                                else "Üretici verisi doğrulanmadı"
                             }
                         )
                         SealCompareRow(
                             "Maks. Basınç",
-                            seals.map { it.maxPressureBar?.let { p -> "${fmtSeal(p)} bar" } ?: "p×v Diyagramı" }
+                            seals.map { it.maxPressureBar?.let { p -> "${fmtSeal(p)} bar" } ?: "Üretici verisi doğrulanmadı" }
                         )
                         SealCompareRow(
                             "Maks. Çevre Hızı",
-                            seals.map { it.maxSpeedMps?.let { v -> "${fmtSeal(v)} m/s" } ?: "p×v Diyagramı" }
+                            seals.map { it.maxSpeedMps?.let { v -> "${fmtSeal(v)} m/s" } ?: "Üretici verisi doğrulanmadı" }
                         )
                         SealCompareRow("Teknik Doküman", seals.map { it.technicalDocumentName })
                         SealCompareRow("Güncelleme", seals.map { it.catalogUpdateDate })

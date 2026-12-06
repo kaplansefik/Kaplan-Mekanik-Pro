@@ -188,7 +188,7 @@ fun AdminPanelScreen(
         ) {
             ScrollableTabRow(
                 selectedTabIndex = selectedTab,
-                containerColor = Color(0xD90B0D11),
+                containerColor = Color(0xD90B0C0F),
                 contentColor = KaplanOrangePrimary,
                 edgePadding = 8.dp,
                 modifier = Modifier.fillMaxWidth()
@@ -723,6 +723,63 @@ private fun AdminCapacityTab(
                             .fillMaxWidth()
                             .testTag("btn_save_ai_capacity")
                     )
+                }
+            }
+        }
+
+        item {
+            val report = com.example.domain.ai.provider.AiSecretsConfig.getSecurityAuditReport()
+            KaplanMetallicCard(
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Security, contentDescription = null, tint = KaplanDashboardAccentPrimary)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Ortam Değişkenleri & AI Güvenlik Raporu", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = Color(0xFF13151B),
+                        border = BorderStroke(0.8.dp, KaplanDashboardCardBorder),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = "• Öncelikli Sağlayıcı: ${report.activeProviderLabel}",
+                                color = KaplanSuccessGreen,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = "• Google Gemini API Key: ${report.maskedGeminiKey}",
+                                color = if (report.isGeminiKeyConfigured) Color.White else KaplanDashboardSubtitle,
+                                fontSize = 11.sp
+                            )
+                            Text(
+                                text = "• Groq Cloud API Key: ${report.maskedGroqKey}",
+                                color = if (report.isGroqKeyConfigured) Color.White else KaplanDashboardSubtitle,
+                                fontSize = 11.sp
+                            )
+                            Text(
+                                text = "• Kod İçi Güvenlik: ${if (report.sourceCodeHardcodedKeysRiskFree) "Korumalı (Kodda sabit anahtar yok, BuildConfig kullanılıyor)" else "Riskli"}",
+                                color = KaplanSuccessGreen,
+                                fontSize = 11.sp
+                            )
+                            Text(
+                                text = "• Mimari Notu: ${report.securityNotice}",
+                                color = Color(0xFFD4D8DF),
+                                fontSize = 10.5.sp
+                            )
+                            Text(
+                                text = "• Öneri: ${report.recommendation}",
+                                color = KaplanOrangePrimary,
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
                 }
             }
         }

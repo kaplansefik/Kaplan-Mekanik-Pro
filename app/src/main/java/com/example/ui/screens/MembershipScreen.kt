@@ -555,7 +555,7 @@ fun MembershipScreen(
                                                     Icon(
                                                         imageVector = Icons.Default.CameraAlt,
                                                         contentDescription = "Fotoğrafı Değiştir",
-                                                        tint = Color(0xFF080B10),
+                                                        tint = Color(0xFF060709),
                                                         modifier = Modifier.size(14.dp)
                                                     )
                                                 }
@@ -704,13 +704,13 @@ fun MembershipScreen(
                                                     CircularProgressIndicator(
                                                         modifier = Modifier.size(16.dp),
                                                         strokeWidth = 2.dp,
-                                                        color = Color(0xFF080B10)
+                                                        color = Color(0xFF060709)
                                                     )
                                                     Spacer(modifier = Modifier.width(8.dp))
                                                 }
                                                 Text(
                                                     text = "Google ile Giriş Yap / Hesap Bağla",
-                                                    color = Color(0xFF080B10),
+                                                    color = Color(0xFF060709),
                                                     fontWeight = FontWeight.ExtraBold,
                                                     fontSize = 12.5.sp
                                                 )
@@ -731,9 +731,9 @@ fun MembershipScreen(
                                                         .defaultMinSize(minHeight = 44.dp)
                                                         .testTag("btn_edit_profile")
                                                 ) {
-                                                    Icon(Icons.Default.Edit, contentDescription = null, tint = Color(0xFF080B10), modifier = Modifier.size(15.dp))
+                                                    Icon(Icons.Default.Edit, contentDescription = null, tint = Color(0xFF060709), modifier = Modifier.size(15.dp))
                                                     Spacer(modifier = Modifier.width(5.dp))
-                                                    Text("Profili Düzenle", color = Color(0xFF080B10), fontWeight = FontWeight.Bold, fontSize = 11.5.sp)
+                                                    Text("Profili Düzenle", color = Color(0xFF060709), fontWeight = FontWeight.Bold, fontSize = 11.5.sp)
                                                 }
 
                                                 OutlinedButton(
@@ -919,7 +919,7 @@ fun MembershipScreen(
                                         ) {
                                             Text(
                                                 text = "i",
-                                                color = Color(0xFF080B10),
+                                                color = Color(0xFF060709),
                                                 fontWeight = FontWeight.ExtraBold,
                                                 fontSize = 10.5.sp
                                             )
@@ -1941,7 +1941,7 @@ fun MembershipScreen(
                     colors = ButtonDefaults.buttonColors(containerColor = KaplanOrangePrimary),
                     modifier = Modifier.defaultMinSize(minHeight = 44.dp).testTag("btn_save_profile_dialog")
                 ) {
-                    Text("Kaydet", color = Color(0xFF080B10), fontWeight = FontWeight.Bold)
+                    Text("Kaydet", color = Color(0xFF060709), fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
@@ -1983,9 +1983,9 @@ fun MembershipScreen(
                         colors = ButtonDefaults.buttonColors(containerColor = KaplanOrangePrimary),
                         modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 44.dp).testTag("btn_pick_gallery_photo")
                     ) {
-                        Icon(Icons.Default.CameraAlt, contentDescription = null, tint = Color(0xFF080B10), modifier = Modifier.size(16.dp))
+                        Icon(Icons.Default.CameraAlt, contentDescription = null, tint = Color(0xFF060709), modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Galeriden Fotoğraf Seç", color = Color(0xFF080B10), fontWeight = FontWeight.Bold)
+                        Text("Galeriden Fotoğraf Seç", color = Color(0xFF060709), fontWeight = FontWeight.Bold)
                     }
                     if (selectedPhotoPath.isNotBlank()) {
                         OutlinedButton(
