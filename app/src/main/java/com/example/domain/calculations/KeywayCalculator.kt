@@ -779,20 +779,17 @@ object KeywayCalculator {
         val noSuitableStdLen = lMinReq != null && fittingStdLength == null && manualLengthMm == null
 
         // Never recommend a key length exceeding hubLengthMm
+        // Preserve the user's entered length for transparent reporting. If it exceeds
+        // the hub, only the portion physically supported by the hub may carry load.
         val chosenLength = when {
-            manualLengthMm != null && manualLengthMm > 0.0 -> {
-                if (hubLengthMm != null && hubLengthMm > 0.0 && manualLengthMm > hubLengthMm) {
-                    validStdLengths.lastOrNull()
-                } else {
-                    manualLengthMm
-                }
-            }
+            manualLengthMm != null && manualLengthMm > 0.0 -> manualLengthMm
             lMinReq != null -> fittingStdLength ?: validStdLengths.lastOrNull()
             else -> null
         }
 
         val effectiveContactLengthMm = chosenLength?.let { len ->
-            (len - endDeductMm).coerceAtLeast(1.0)
+            val supportedLength = sanitizedHubLengthMm?.let { minOf(len, it) } ?: len
+            (supportedLength - endDeductMm).coerceAtLeast(1.0)
         }
 
         val stdVerification = verifyStandardDimensions(
