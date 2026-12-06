@@ -92,6 +92,8 @@ service cloud.firestore {
                        isOwner(userId) &&
                        isValidUserProfile(incoming()) &&
                        incoming().userId == request.auth.uid &&
+                       incoming().email == request.auth.token.email &&
+                       incoming().emailVerified == request.auth.token.email_verified &&
                        incoming().membershipTier == 'FREE_ALL_ACCESS' &&
                        incoming().accountStatus == 'active' &&
                        incoming().role == 'member' &&
@@ -130,6 +132,12 @@ service cloud.firestore {
                           incoming().role == existing().role &&
                           incoming().accountStatus == existing().accountStatus &&
                           incoming().membershipTier == existing().membershipTier &&
+                          incoming().email == existing().email &&
+                          incoming().emailVerified == request.auth.token.email_verified &&
+                          incoming().calculationCount >= existing().calculationCount &&
+                          incoming().calculationCount <= existing().calculationCount + 1 &&
+                          incoming().aiUsageCount >= existing().aiUsageCount &&
+                          incoming().aiUsageCount <= existing().aiUsageCount + 1 &&
                           incoming().diff(existing()).affectedKeys().hasOnly([
                             'displayName', 'profession', 'company', 'emailVerified',
                             'calculationCount', 'aiUsageCount', 'lastLoginAt', 'updatedAt',
