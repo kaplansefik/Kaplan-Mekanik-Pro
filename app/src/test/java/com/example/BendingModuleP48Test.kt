@@ -55,7 +55,7 @@ import kotlin.math.cbrt
 import kotlin.math.pow
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "w412dp-h915dp-xxhdpi")
+@Config(sdk = [35], qualifiers = "w412dp-h915dp-xxhdpi")
 class BendingModuleP48Test {
 
     @get:Rule
