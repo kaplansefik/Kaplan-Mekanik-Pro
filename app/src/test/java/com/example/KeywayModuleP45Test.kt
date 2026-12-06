@@ -322,4 +322,26 @@ class KeywayModuleP45Test {
             assertTrue("Calculation favorite for keyway must exist", favKeys.any { it.startsWith("CALC|keyway|") })
         }
     }
+
+    @Test
+    fun domain_manualKeyLengthExceedingHub_isReportedAndContactIsCapped() {
+        val result = KeywayCalculator.calculate(
+            shaftDiameterMm = 40.0,
+            manualLengthMm = 70.0,
+            keyType = KeywayType.PARALLEL_FORM_B,
+            torqueNm = 120.0,
+            allowableShearMpa = 74.0,
+            allowableCrushingMpa = 113.6,
+            hubLengthMm = 60.0,
+            deductRoundedEnds = true
+        )
+
+        assertEquals(70.0, result.recommendedStandardLengthMm ?: 0.0, 0.01)
+        assertEquals(60.0, result.effectiveContactLengthMm ?: 0.0, 0.01)
+        assertTrue(result.exceedsHubLength)
+        assertEquals(KeywaySafetyTier.UNSAFE_RED, result.safetyTier)
+        assertFalse(result.isAllChecksPassed)
+        assertTrue(result.failedChecks.any { it.contains("göbek uzunluğunu") })
+    }
+
 }
